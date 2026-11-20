@@ -1,0 +1,147 @@
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Xml.Linq;
+using MapVersion = System.Version;
+
+namespace GuideMate.Core;
+
+public static partial class BuiltInMapAssets
+{
+    private const string PackageId = "BetterGI.Assets.Map";
+    private const string FlatContainer = "https://api.nuget.org/v3-flatcontainer/bettergi.assets.map";
+    private const string CachePrefix = "BetterGI-";
+    private const string CacheHashes = "features.sha256";
+    private static readonly MapVersion BaselineVersion = MapVersion.Parse(Version);
+
+    public sealed record CachedMap(MapVersion Version, string Directory);
+    public sealed record MapUpdate(MapVersion Version, long PackageSize, string PackageHash);
+
+    public static async Task<CachedMap> ResolveAsync(string dataPath, IProgress<string>? progress, CancellationToken cancellationToken)
+        => await FindCachedAsync(dataPath, cancellationToken).ConfigureAwait(false)
+            ?? new(BaselineVersion, await EnsureAsync(dataPath, progress, cancellationToken).ConfigureAwait(false));
+
+    public static async Task<CachedMap?> FindCachedAsync(string dataPath, CancellationToken cancellationToken)
+    {
+        var root = ResourceRoot(dataPath);
+        if (!Directory.Exists(root)) return null;
+        var updates = Directory.EnumerateDirectories(root, CachePrefix + "*-*")
+            .Select(path => (Path: path, Version: ReadCacheVersion(path)))
+            .Where(cache => cache.Version > BaselineVersion)
+            .OrderByDescending(cache => cache.Version);
+        foreach (var cache in updates)
+        {
+            if (await VerifyCachedUpdateAsync(cache.Path, cancellationToken).ConfigureAwait(false))
+                return new(cache.Version!, cache.Path);
+        }
+
+        var baseline = CacheDirectory(dataPath);
+        return await IsReadyAsync(baseline, cancellationToken).ConfigureAwait(false) ? new(BaselineVersion, baseline) : null;
+    }
+
+    public static async Task<MapUpdate?> CheckForUpdateAsync(MapVersion? currentVersion, CancellationToken cancellationToken)
+    {
+        using var client = new HttpClient(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All })
+        { Timeout = TimeSpan.FromSeconds(12) };
+        using var search = await client.GetFromJsonAsync<JsonDocument>(
+            "https://azuresearch-usnc.nuget.org/query?q=packageid%3ABetterGI.Assets.Map&prerelease=false&take=1",
+            cancellationToken).ConfigureAwait(false);
+        var package = search?.RootElement.GetProperty("data").EnumerateArray().FirstOrDefault() ?? default;
+        if (package.ValueKind != JsonValueKind.Object
+            || !string.Equals(package.GetProperty("id").GetString(), PackageId, StringComparison.OrdinalIgnoreCase)
+            || !MapVersion.TryParse(package.GetProperty("version").GetString(), out var version))
+            throw new InvalidDataException("NuGet 未返回有效的 BetterGI 地图版本。");
+        if (version <= (currentVersion ?? BaselineVersion)) return null;
+
+        // NuGet 的 V2 单包元数据提供包大小和 SHA-512，国内网络也可使用。
+        using var response = await client.GetAsync(
+            $"https://www.nuget.org/api/v2/Packages(Id='{PackageId}',Version='{version}')",
+            cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        var metadata = await XDocument.LoadAsync(stream, LoadOptions.None, cancellationToken).ConfigureAwait(false);
+        XNamespace data = "http://schemas.microsoft.com/ado/2007/08/dataservices";
+        XNamespace meta = "http://schemas.microsoft.com/ado/2007/08/dataservices/metadata";
+        var properties = metadata.Root?.Element(meta + "properties");
+        var hash = (string?)properties?.Element(data + "PackageHash");
+        if ((string?)properties?.Element(data + "NormalizedVersion") != version.ToString()
+            || (string?)properties?.Element(data + "PackageHashAlgorithm") != "SHA512"
+            || !long.TryParse((string?)properties?.Element(data + "PackageSize"), out var size)
+            || size <= 0
+            || hash == null || !Convert.TryFromBase64String(hash, new byte[64], out var bytes) || bytes != 64)
+            throw new InvalidDataException("NuGet 未返回有效的地图包大小或 SHA-512 摘要。");
+        return new(version, size, hash);
+    }
+
+    public static async Task DownloadUpdateAsync(string dataPath, MapUpdate update, Action<string> validateFeatures,
+        IProgress<string>? progress, CancellationToken cancellationToken)
+    {
+        var root = ResourceRoot(dataPath);
+        var id = Guid.NewGuid().ToString("N");
+        var staging = Path.Combine(root, ".download-" + id);
+        Directory.CreateDirectory(staging);
+        try
+        {
+            var version = update.Version.ToString();
+            var archive = Path.Combine(staging, "map.nupkg");
+            await DownloadPackageAsync($"{FlatContainer}/{version}/bettergi.assets.map.{version}.nupkg",
+                update.PackageSize, archive, progress, cancellationToken).ConfigureAwait(false);
+
+            progress?.Report("正在校验新版地图资源…");
+            await using (var stream = File.OpenRead(archive))
+            {
+                var digest = Convert.ToBase64String(await SHA512.HashDataAsync(stream, cancellationToken).ConfigureAwait(false));
+                if (digest != update.PackageHash) throw new InvalidDataException("新版地图资源包 SHA-512 校验失败。");
+            }
+
+            var hashes = new string[Files.Length];
+            using (var zip = ZipFile.OpenRead(archive))
+                for (var i = 0; i < Files.Length; i++)
+                {
+                    var name = Files[i].Name;
+                    var path = Path.Combine(staging, name);
+                    await ExtractFeatureAsync(zip, name, path, cancellationToken).ConfigureAwait(false);
+                    hashes[i] = await HashFeatureAsync(path, cancellationToken).ConfigureAwait(false);
+                }
+            File.Delete(archive);
+
+            progress?.Report("正在验证新版地图能否加载…");
+            await Task.Run(() => validateFeatures(staging), cancellationToken).ConfigureAwait(false);
+            await File.WriteAllLinesAsync(Path.Combine(staging, CacheHashes), hashes, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            // 仅在完整校验通过后发布目录，正在跟随的会话保留已加载的底图。
+            Directory.Move(staging, Path.Combine(root, $"{CachePrefix}{version}-{id}"));
+        }
+        finally
+        {
+            if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+        }
+    }
+
+    private static MapVersion? ReadCacheVersion(string path)
+    {
+        var parts = Path.GetFileName(path).Split('-');
+        return parts.Length == 3 && Guid.TryParseExact(parts[2], "N", out _)
+            && MapVersion.TryParse(parts[1], out var version) ? version : null;
+    }
+
+    private static async Task<bool> VerifyCachedUpdateAsync(string directory, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var hashes = await File.ReadAllLinesAsync(Path.Combine(directory, CacheHashes), cancellationToken).ConfigureAwait(false);
+            if (hashes.Length != Files.Length) return false;
+            for (var i = 0; i < Files.Length; i++)
+                if (!await MatchesAsync(Path.Combine(directory, Files[i].Name), hashes[i], cancellationToken).ConfigureAwait(false))
+                    return false;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 缓存可能已损坏或被移动，继续查找上一份完整地图。
+            return false;
+        }
+    }
+}

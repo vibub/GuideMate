@@ -7,6 +7,7 @@ namespace GuideMate.App;
 
 public sealed partial class MainWindow
 {
+    private readonly Expander _mapSettings = new() { Header = "地图设置", Margin = new(2, 12, 2, 0) };
     private readonly TextBlock _mapStatus = Ui.Text("地图跟随未启动", 12, Ui.Muted);
     private readonly DispatcherTimer _mapTimer = new() { Interval = TimeSpan.FromMilliseconds(80) };
     private readonly DispatcherTimer _guideMapTimer = new() { Interval = TimeSpan.FromMilliseconds(160) };
@@ -37,6 +38,7 @@ public sealed partial class MainWindow
         var setup = new StackPanel();
         setup.Children.Add(Ui.Text("内置地表地图首次下载约 206 MiB，之后可离线使用。", 12, Ui.Muted));
         setup.Children.Add(Ui.Command("\uE707", "使用内置地表地图", UseBuiltInMap));
+        setup.Children.Add(BuildMapResourcePanel());
         setup.Children.Add(Ui.Command("\uE8B7", "导入自定义底图", ImportMapAtlas));
         setup.Children.Add(Ui.Toggle("自动识别小地图", _settings.AutoDetectMinimaps, value =>
         {
@@ -47,7 +49,8 @@ public sealed partial class MainWindow
         calibration.Children.Add(Ui.Command("\uE714", "校准攻略小地图", CalibrateGuideMap));
         calibration.Children.Add(Ui.Command("\uE714", "校准游戏小地图", CalibrateGameMap));
         setup.Children.Add(new Expander { Header = "手动校准（备用）", Content = calibration, Margin = new(2, 6, 2, 0) });
-        panel.Children.Add(new Expander { Header = "地图设置", Content = setup, Margin = new(2, 12, 2, 0) });
+        _mapSettings.Content = setup;
+        panel.Children.Add(_mapSettings);
 
         panel.Children.Add(Ui.Heading("调试日志"));
         _mapDebugButton = Ui.Command("\uE7C8", "开始记录日志", () => SetMapDebug(_mapDebug == null));
@@ -60,6 +63,7 @@ public sealed partial class MainWindow
         _mapVisibilityTimer.Tick += (_, _) => RenderMapPosition();
         Closed += (_, _) =>
         {
+            _mapResourceOperation?.Cancel();
             StopMapTracking(); _mapMarker?.Close(); _mapMarker = null;
             if (_mapDebug is { } log) { CompleteMapDebug(log); log.Completion.Wait(TimeSpan.FromSeconds(2)); } _mapDebug = null;
         };
@@ -109,6 +113,7 @@ public sealed partial class MainWindow
         if (picker.ShowDialog(this) != true) return;
         var previous = _settings.MapTracking;
         _settings.MapTracking = new(picker.FileName, previous?.GuideRegion, previous?.GameRegion);
+        _mapResourceOperation?.Cancel(); RefreshMapResourcePanel();
         SaveSettings(); _mapStatus.Text = "底图：" + Path.GetFileName(picker.FileName) + "；启动时检查纹理。";
     }
 
@@ -117,6 +122,7 @@ public sealed partial class MainWindow
         if (!CanConfigureMap()) return;
         var previous = _settings.MapTracking;
         _settings.MapTracking = new("", previous?.GuideRegion, previous?.GameRegion);
+        RefreshMapResourcePanel();
         SaveSettings(); _mapStatus.Text = "已选择内置提瓦特地表地图。首次启动时自动下载资源；地下和特殊地图暂不支持。";
     }
 
@@ -179,15 +185,15 @@ public sealed partial class MainWindow
         UpdateMapTrackingButtons();
         try
         {
-            string? featureDirectory = null;
+            BuiltInMapAssets.CachedMap? builtInMap = null;
             if (string.IsNullOrEmpty(profile.AtlasPath))
-                featureDirectory = await BuiltInMapAssets.EnsureAsync(_dataPath, new Progress<string>(message =>
+                builtInMap = await BuiltInMapAssets.ResolveAsync(_dataPath, new Progress<string>(message =>
                 { if (!_closing && generation == _mapGeneration) _mapStatus.Text = message; }), token);
             token.ThrowIfCancellationRequested();
             _mapStatus.Text = "正在建立底图特征…";
             var locator = await Task.Run(() =>
             {
-                if (featureDirectory != null) return new MapLocator(featureDirectory);
+                if (builtInMap != null) return new MapLocator(builtInMap.Directory);
                 using var atlas = Cv.Cv2.ImRead(profile.AtlasPath);
                 return new MapLocator(atlas);
             });
@@ -199,6 +205,7 @@ public sealed partial class MainWindow
             _mapRunning = true; _mapTimer.Start(); _guideMapTimer.Start(); _mapVisibilityTimer.Start();
             TraceMap("tracking_start", new { automatic = _settings.AutoDetectMinimaps });
             _mapStatus.Text = "已启动。保持攻略小窗可见，并切换到原神开始定位。";
+            if (builtInMap != null) _ = RunMapResourceUpdateAsync(builtInMap.Version);
         }
         catch (OperationCanceledException) { _mapStatus.Text = "地图资源加载已取消。"; }
         catch (Exception ex) { _mapLocator?.Dispose(); _mapLocator = null; _mapStatus.Text = "地图启动失败：" + ex.Message; }

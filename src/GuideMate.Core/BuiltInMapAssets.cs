@@ -3,8 +3,8 @@ using System.Security.Cryptography;
 
 namespace GuideMate.Core;
 
-/// <summary>从上游公开资源包安装固定版本的地表特征，程序发布包不再分发第三方地图。</summary>
-public static class BuiltInMapAssets
+/// <summary>从 NuGet 安装 BetterGI 提瓦特地表特征，包含可离线使用的固定基础版本。</summary>
+public static partial class BuiltInMapAssets
 {
     public const string Version = "1.0.25";
     public const string KeypointsFile = "Teyvat_0_2048_SIFT.kp.bin";
@@ -17,44 +17,28 @@ public static class BuiltInMapAssets
         (DescriptorsFile, "097148CEBC0F54B72E36FBC829E904185C105D9E1C78B14412251E571F3D9425")
     ];
 
-    public static string CacheDirectory(string dataPath) => Path.Combine(dataPath, "MapResources", "BetterGI-" + Version);
+    private static string ResourceRoot(string dataPath) => Path.Combine(dataPath, "MapResources");
+
+    public static string CacheDirectory(string dataPath) => Path.Combine(ResourceRoot(dataPath), CachePrefix + Version);
 
     public static async Task<bool> IsReadyAsync(string directory, CancellationToken cancellationToken = default)
     {
         foreach (var (name, hash) in Files)
-            if (!await MatchesAsync(Path.Combine(directory, name), hash, cancellationToken)) return false;
+            if (!await MatchesAsync(Path.Combine(directory, name), hash, cancellationToken).ConfigureAwait(false)) return false;
         return true;
     }
 
     public static async Task<string> EnsureAsync(string dataPath, IProgress<string>? progress, CancellationToken cancellationToken)
     {
         var directory = CacheDirectory(dataPath);
-        if (await IsReadyAsync(directory, cancellationToken)) return directory;
+        if (await IsReadyAsync(directory, cancellationToken).ConfigureAwait(false)) return directory;
         Directory.CreateDirectory(directory);
         var download = Path.Combine(directory, ".download-" + Guid.NewGuid().ToString("N") + ".nupkg");
         try
         {
-            using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(15) };
-            using var response = await client.GetAsync(PackageUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            response.EnsureSuccessStatusCode();
-            await using (var input = await response.Content.ReadAsStreamAsync(cancellationToken))
-            await using (var output = File.Create(download))
-            {
-                var buffer = new byte[131072]; long received = 0; var lastPercent = -1;
-                while (true)
-                {
-                    var count = await input.ReadAsync(buffer, cancellationToken);
-                    if (count == 0) break;
-                    received += count;
-                    if (received > 220_000_000) throw new InvalidDataException("地图资源包大小与固定版本不符。");
-                    await output.WriteAsync(buffer.AsMemory(0, count), cancellationToken);
-                    var percent = (int)(received * 100 / 215576403);
-                    if (percent != lastPercent)
-                    { lastPercent = percent; progress?.Report($"正在下载提瓦特地表地图资源 {percent}% · {received / 1048576d:0.0} / 205.6 MiB"); }
-                }
-            }
+            await DownloadPackageAsync(PackageUrl, 215576403, download, progress, cancellationToken).ConfigureAwait(false);
             progress?.Report("正在校验并安装地图资源…");
-            await InstallArchiveAsync(download, directory, cancellationToken);
+            await InstallArchiveAsync(download, directory, cancellationToken).ConfigureAwait(false);
             return directory;
         }
         finally { if (File.Exists(download)) File.Delete(download); }
@@ -69,14 +53,10 @@ public static class BuiltInMapAssets
         foreach (var (name, hash) in Files)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var entry = archive.GetEntry("contentFiles/any/any/Assets/Map/Teyvat/" + name)
-                ?? throw new InvalidDataException("地图资源包缺少 " + name);
             var temporary = Path.Combine(directory, name + "." + Guid.NewGuid().ToString("N") + ".tmp");
             try
             {
-                await using (var source = entry.Open())
-                await using (var target = File.Create(temporary))
-                    await source.CopyToAsync(target, cancellationToken);
+                await ExtractFeatureAsync(archive, name, temporary, cancellationToken).ConfigureAwait(false);
                 if (!await MatchesAsync(temporary, hash, cancellationToken)) throw new InvalidDataException("地图特征校验失败：" + name);
                 File.Move(temporary, Path.Combine(directory, name), true);
             }
@@ -84,10 +64,52 @@ public static class BuiltInMapAssets
         }
     }
 
-    private static async Task<bool> MatchesAsync(string path, string hash, CancellationToken cancellationToken)
+    private static async Task DownloadPackageAsync(string url, long size, string path, IProgress<string>? progress,
+        CancellationToken cancellationToken)
     {
-        if (!File.Exists(path)) return false;
-        await using var stream = File.OpenRead(path);
-        return Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken)) == hash;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(15));
+        var token = timeout.Token;
+        using var client = new HttpClient();
+        using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        if (response.Content.Headers.ContentLength is long length && length != size)
+            throw new InvalidDataException("地图资源包大小与 NuGet 记录不符。");
+
+        await using var input = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+        await using var output = File.Create(path);
+        var buffer = new byte[131072];
+        long received = 0;
+        var lastPercent = -1;
+        int count;
+        while ((count = await input.ReadAsync(buffer, token).ConfigureAwait(false)) != 0)
+        {
+            received += count;
+            if (received > size) throw new InvalidDataException("地图资源包超过预期大小。");
+            await output.WriteAsync(buffer.AsMemory(0, count), token).ConfigureAwait(false);
+            var percent = (int)(received * 100d / size);
+            if (percent == lastPercent) continue;
+            lastPercent = percent;
+            progress?.Report($"正在下载地图资源 {percent}% · {received / 1048576d:0.0} / {size / 1048576d:0.0} MiB");
+        }
+        if (received != size) throw new InvalidDataException("地图资源包下载不完整。");
     }
+
+    private static async Task ExtractFeatureAsync(ZipArchive archive, string name, string path, CancellationToken cancellationToken)
+    {
+        var entry = archive.GetEntry("contentFiles/any/any/Assets/Map/Teyvat/" + name)
+            ?? throw new InvalidDataException("地图资源包缺少 " + name);
+        await using var source = entry.Open();
+        await using var target = File.Create(path);
+        await source.CopyToAsync(target, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<string> HashFeatureAsync(string path, CancellationToken cancellationToken)
+    {
+        await using var stream = File.OpenRead(path);
+        return Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false));
+    }
+
+    private static async Task<bool> MatchesAsync(string path, string hash, CancellationToken cancellationToken)
+        => File.Exists(path) && await HashFeatureAsync(path, cancellationToken).ConfigureAwait(false) == hash;
 }
