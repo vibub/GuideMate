@@ -1,6 +1,8 @@
 using System.Reflection;
 using GuideMate.App;
 using GuideMate.Core;
+using GuideMate.Vision;
+using Cv = OpenCvSharp;
 
 internal static class MapTrackingStateSpecs
 {
@@ -75,6 +77,71 @@ internal static class MapTrackingStateSpecs
                 "来源重置清空原方向及待确认转向，不继承上个视频方向");
             Located(guide, capturedAt); reset.Invoke(null, [game]);
             Check(Reason(completedAt) == "game_position_unavailable", "游戏来源重置后立即失去显示资格");
+            // 通过生产采样分派验证手动游戏选区。箭头的实际像素比选区几何中心向右偏 6。
+            using var atlas = new Cv.Mat(340, 1040, Cv.MatType.CV_8UC3, new Cv.Scalar(100, 100, 100));
+            var random = new Random(2843);
+            for (var i = 0; i < 9600; i++)
+            {
+                var shade = random.Next(30, 199);
+                Cv.Cv2.Circle(atlas, new(random.Next(atlas.Width), random.Next(atlas.Height)), random.Next(1, 5),
+                    new(shade, shade, shade), -1);
+            }
+            using var locator = new MapLocator(atlas);
+            using var firstTerrain = new Cv.Mat(atlas, new Cv.Rect(36, 47, 240, 240));
+            using var firstHud = firstTerrain.Clone();
+            Cv.Cv2.FillPoly(firstHud, [new Cv.Point[] { new(126, 108), new(135, 131), new(126, 125), new(117, 131) }],
+                new Cv.Scalar(255, 220, 20));
+            using var shifted = new Cv.Mat(atlas, new Cv.Rect(45, 53, 240, 240));
+            var locate = windowType.GetMethods(methods).Single(m => m.Name == "LocateMapFrame"
+                && m.GetParameters()[2].ParameterType == typeof(Cv.Mat));
+            var observation = locate.ReturnType.GetProperty("Observation")!;
+            MapLocation? Sample(object lane, Cv.Mat frame, long time)
+            {
+                var result = locate.Invoke(null, [lane, Get<int>(lane, "Revision"), frame, locator, false, false, false, time]);
+                return (observation.GetValue(result) as MinimapObservation)?.Location;
+            }
+            Set(game, "FixedPlayerCenter", true);
+            Check(Sample(game, firstTerrain, 0) == null, "未确认的手动游戏选区必须先找到玩家箭头");
+            var initial = Sample(game, firstHud, 400);
+            var moved = Sample(game, shifted, 500);
+            Check(initial?.PlayerPixel is { } anchor && Math.Abs(anchor.X - 126) < 2 && moved is { PlayerHeading: null }
+                && Math.Abs(moved.Position.X - 171) < 2 && Math.Abs(moved.Position.Y - 173) < 2,
+                "已确认手动游戏选区遮挡箭头时沿实际偏心锚点与当前地形更新位置");
+            Check(Sample(guide, firstHud, 400) != null && Sample(guide, shifted, 500) == null,
+                "相同手动攻略选区失去箭头时不能借用游戏的固定锚点");
+            reset.Invoke(null, [game]);
+            Check(Sample(game, shifted, 600) == null, "重搜后的手动游戏选区须重新确认箭头");
+            Check(Sample(game, firstHud, 1000) != null, "重新确认箭头后建立新的绝对参考");
+            using var fullFrame = new Cv.Mat(720, 1280, Cv.MatType.CV_8UC3, Cv.Scalar.Black);
+            using (var inset = new Cv.Mat(fullFrame, new Cv.Rect(25, 19, 240, 240))) firstHud.CopyTo(inset);
+            MapTrackingDiagnostics FullSearch(double expectedX)
+            {
+                var result = locate.Invoke(null, [game, Get<int>(game, "Revision"), fullFrame, locator, true, false, true, 3200L])!;
+                Check(observation.GetValue(result) is MinimapObservation found && Math.Abs(found.Location.Position.X - expectedX) < 3,
+                    "在新的完整画面中重新发现箭头及其当前坐标");
+                return (MapTrackingDiagnostics)locate.ReturnType.GetProperty("Diagnostics")!.GetValue(result)!;
+            }
+            var resetSearch = windowType.GetMethod("ResetMapSearch", methods)!;
+            resetSearch.Invoke(null, [game]);
+            var nearby = FullSearch(162);
+            Check(nearby.LocalMatchMs > 0 && nearby.GlobalMatchMs == 0 && nearby.ReferenceAgeMs == null,
+                "同一来源扩区或退回全帧时保留邻域索引，重新匹配当帧几何");
+            reset.Invoke(null, [game]);
+            var cold = FullSearch(162);
+            Check(cold.GlobalMatchMs > 0 && cold.LocalMatchMs == 0 && cold.ReferenceAgeMs == null,
+                "实际切换来源仍清空邻域及图像参考，重新全图定位");
+            // 新区域完全在上一次邻域之外，同一轮候选须继续查完整底图。
+            using (var distantTerrain = new Cv.Mat(atlas, new Cv.Rect(744, 47, 240, 240)))
+            using (var inset = new Cv.Mat(fullFrame, new Cv.Rect(25, 19, 240, 240)))
+            {
+                distantTerrain.CopyTo(inset);
+                Cv.Cv2.FillPoly(inset, [new Cv.Point[] { new(126, 108), new(135, 131), new(126, 125), new(117, 131) }],
+                    new Cv.Scalar(255, 220, 20));
+            }
+            resetSearch.Invoke(null, [game]);
+            var distantSearch = FullSearch(870);
+            Check(distantSearch.LocalMatchMs > 0 && distantSearch.GlobalMatchMs > 0 && distantSearch.ReferenceAgeMs == null,
+                "同一来源传送到原邻域以外时在同一帧回退全图并取得新位置");
             Console.WriteLine($"PASS {checks} synthetic map state checks; no desktop windows, live game or user profile used");
         }
         finally

@@ -23,50 +23,79 @@ internal static class ArrowShapeMatcher
             // bands avoid merging the marker with the blue map background.
             Cv2.InRange(hsv, new Scalar(80, 130, value), new Scalar(hue, 255, 255), mask);
             Cv2.MorphologyEx(mask, mask, MorphTypes.Close, kernel);
-            Cv2.FindContours(mask, out var contours, out _, RetrievalModes.External, ContourApproximationModes.ApproxSimple);
-            foreach (var contour in contours)
-            {
-                var area = Cv2.ContourArea(contour);
-                var fraction = area / (hsv.Width * hsv.Height);
-                if (fraction < 0.025 || fraction > 0.55) continue;
-                var bounds = Cv2.BoundingRect(contour);
-                if (bounds.X <= 1 || bounds.Y <= 1 || bounds.Right >= hsv.Width - 1 || bounds.Bottom >= hsv.Height - 1) continue;
-                var moments = Cv2.Moments(contour);
-                var distance = Math.Sqrt(Math.Pow(moments.M10 / moments.M00 - hsv.Width / 2d, 2)
-                    + Math.Pow(moments.M01 / moments.M00 - hsv.Height / 2d, 2)) / Math.Min(hsv.Width, hsv.Height);
-                if (distance > 0.25) continue;
-
-                var polygon = Cv2.ApproxPolyDP(contour, Cv2.ArcLength(contour, true) * 0.012, true);
-                if (polygon.Length is < 4 or > 14) continue;
-                var hull = Cv2.ConvexHullIndices(polygon);
-                var descents = Enumerable.Range(0, hull.Length).Count(i => hull[i] > hull[(i + 1) % hull.Length]);
-                if (descents != 1 && descents != hull.Length - 1) continue;
-                var defects = Cv2.ConvexityDefects(polygon, hull);
-                var diagonal = Math.Sqrt(bounds.Width * bounds.Width + bounds.Height * bounds.Height);
-                // A real rear indentation is still required; a triangle or
-                // round map icon must not become a direction just by fitting.
-                if (defects.Length == 0 || defects.Max(d => d.Item3) / 256d / diagonal < 0.015) continue;
-                using var shape = new Mat(hsv.Size(), MatType.CV_8UC1, Scalar.Black);
-                Cv2.FillPoly(shape, [contour], Scalar.White);
-                var result = Match(Normalize(shape, bounds));
-                if (result == null) continue;
-                var radians = result.Angle * Math.PI / 180;
-                var ax = Math.Sin(radians); var ay = -Math.Cos(radians);
-                var cx = moments.M10 / moments.M00; var cy = moments.M01 / moments.M00;
-                // A wing can resemble the nose when a map icon overlaps the
-                // marker. The indentation must sit behind the fitted heading
-                // and near its axis, not beside another triangular corner.
-                var rearFits = defects.Any(d =>
-                {
-                    var point = polygon[d.Item2]; var dx = point.X - cx; var dy = point.Y - cy;
-                    return d.Item3 / 256d / diagonal >= 0.015 && (dx * ax + dy * ay) / diagonal < -0.06
-                        && Math.Abs(dx * ay - dy * ax) / diagonal < 0.18;
-                });
-                if (rearFits && (best == null || result.Score > best.Score))
-                    best = result with { PixelCenter = new(bounds.X + bounds.Width / 2d, bounds.Y + bounds.Height / 2d) };
-            }
+            var result = DetectMask(mask);
+            if (result != null && (best == null || result.Score > best.Score)) best = result;
         }
         return best;
+    }
+
+    internal static ArrowDetection? DetectMask(Mat mask, bool requireVisibleGap = false)
+    {
+        ArrowDetection? best = null;
+        Cv2.FindContours(mask, out var contours, out _, RetrievalModes.External, ContourApproximationModes.ApproxSimple);
+        foreach (var contour in contours)
+        {
+            var area = Cv2.ContourArea(contour);
+            var fraction = area / (mask.Width * mask.Height);
+            if (fraction < 0.025 || fraction > 0.55) continue;
+            var bounds = Cv2.BoundingRect(contour);
+            if (bounds.X <= 1 || bounds.Y <= 1 || bounds.Right >= mask.Width - 1 || bounds.Bottom >= mask.Height - 1) continue;
+            var moments = Cv2.Moments(contour);
+            var distance = Math.Sqrt(Math.Pow(moments.M10 / moments.M00 - mask.Width / 2d, 2)
+                + Math.Pow(moments.M01 / moments.M00 - mask.Height / 2d, 2)) / Math.Min(mask.Width, mask.Height);
+            if (distance > 0.25) continue;
+
+            var polygon = Cv2.ApproxPolyDP(contour, Cv2.ArcLength(contour, true) * 0.012, true);
+            if (polygon.Length is < 4 or > 14) continue;
+            var hull = Cv2.ConvexHullIndices(polygon);
+            var descents = Enumerable.Range(0, hull.Length).Count(i => hull[i] > hull[(i + 1) % hull.Length]);
+            if (descents != 1 && descents != hull.Length - 1) continue;
+            var defects = Cv2.ConvexityDefects(polygon, hull);
+            var diagonal = Math.Sqrt(bounds.Width * bounds.Width + bounds.Height * bounds.Height);
+            // A real rear indentation is still required; a triangle or
+            // round map icon must not become a direction just by fitting.
+            if (defects.Length == 0 || defects.Max(d => d.Item3) / 256d / diagonal < 0.015) continue;
+            using var shape = new Mat(mask.Size(), MatType.CV_8UC1, Scalar.Black);
+            Cv2.FillPoly(shape, [contour], Scalar.White);
+            var result = Match(Normalize(shape, bounds));
+            if (result == null) continue;
+            var radians = result.Angle * Math.PI / 180;
+            var ax = Math.Sin(radians); var ay = -Math.Cos(radians);
+            var cx = moments.M10 / moments.M00; var cy = moments.M01 / moments.M00;
+            // A wing can resemble the nose when a map icon overlaps the
+            // marker. The indentation must sit behind the fitted heading
+            // and near its axis, not beside another triangular corner.
+            var rearFits = defects.Any(d =>
+            {
+                var point = polygon[d.Item2]; var dx = point.X - cx; var dy = point.Y - cy;
+                return d.Item3 / 256d / diagonal >= 0.015 && (dx * ax + dy * ay) / diagonal < -0.06
+                    && Math.Abs(dx * ay - dy * ax) / diagonal < 0.18;
+            });
+            if (rearFits && (!requireVisibleGap || HasVisibleRearGap(shape, contour, cx, cy, ax, ay, diagonal, area))
+                && (best == null || result.Score > best.Score))
+                best = result with { PixelCenter = new(bounds.X + bounds.Width / 2d, bounds.Y + bounds.Height / 2d) };
+        }
+        return best;
+    }
+
+    // 两翼之间必须有一片确实看得见的背景。内缩凸包并略去轮廓的抗锯齿边缘，
+    // 压缩后三角形边缘的几个凹像素不足以支持玩家朝向。
+    private static bool HasVisibleRearGap(Mat shape, Point[] contour, double cx, double cy,
+        double ax, double ay, double diagonal, double area)
+    {
+        using var interior = new Mat(shape.Size(), MatType.CV_8UC1, Scalar.Black);
+        Cv2.FillConvexPoly(interior, Cv2.ConvexHull(contour), Scalar.White);
+        var edge = Math.Max(1, (int)Math.Round(diagonal * .018)) * 2 + 1;
+        using var kernel = Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(edge, edge));
+        Cv2.Erode(interior, interior, kernel);
+        using var covered = new Mat();
+        Cv2.Dilate(shape, covered, kernel);
+        interior.SetTo(Scalar.Black, covered);
+        var gap = Cv2.Moments(interior, true);
+        if (gap.M00 < area * .025) return false;
+        var x = gap.M10 / gap.M00 - cx;
+        var y = gap.M01 / gap.M00 - cy;
+        return x * ax + y * ay < -diagonal * .12 && Math.Abs(x * ay - y * ax) < diagonal * .17;
     }
 
     private static ArrowDetection? Match(ulong[] pixels)

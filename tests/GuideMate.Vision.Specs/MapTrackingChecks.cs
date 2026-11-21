@@ -136,6 +136,8 @@ internal static class MapTrackingChecks
         }
         finally { File.Delete(archive); Directory.Delete(temporary); }
         checks += MapFlickerChecks.Run();
+        checks += MapNeighborhoodChecks.Run();
+        checks += DenseMarkerChecks.Run();
         Console.WriteLine($"Map synthetic checks: {checks}; elapsed {watch.ElapsedMilliseconds} ms (not a game benchmark)");
         return checks;
     }

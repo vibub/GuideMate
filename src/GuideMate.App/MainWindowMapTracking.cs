@@ -15,7 +15,7 @@ public sealed partial class MainWindow
         public readonly MapHeadingConfirmation Heading = new();
         public bool Busy;
         public bool FixedPlayerCenter;
-        public int Revision, WorkerRevision = -1;
+        public int Revision, LastSourceReset, WorkerRevision = -1;
         public ArrowRegion? CaptureRegion;
         public MapLocation? Position;
         public long Stamp, FailureSince;
@@ -36,6 +36,12 @@ public sealed partial class MainWindow
     private long _drawnGuideStamp, _drawnGameStamp;
 
     private static void ResetMapLane(MapLane lane)
+    {
+        ResetMapSearch(lane);
+        lane.LastSourceReset = lane.Revision;
+    }
+
+    private static void ResetMapSearch(MapLane lane)
     {
         lane.Revision++; lane.CaptureRegion = null; lane.Position = null;
         lane.Stamp = 0; lane.FailureSince = 0; lane.Confirmation.Reset();
@@ -112,9 +118,17 @@ public sealed partial class MainWindow
         Cv.Mat image, MapLocator locator, bool automatic, bool cropped, bool gameHud, long timestamp)
     {
         // 该路一次只允许一个后台任务；UI 只修改 Revision，不直接重置正在使用的 Tracker。
-        if (lane.WorkerRevision != revision) { lane.Tracker.Reset(); lane.WorkerRevision = revision; }
+        if (lane.WorkerRevision != revision)
+        {
+            // 同一来源扩区或退回整帧时丢弃图像坐标，邻域底图仍可验证新画面。
+            if (lane.WorkerRevision < lane.LastSourceReset) lane.Tracker.Reset();
+            else lane.Tracker.ResetRegion();
+            lane.WorkerRevision = revision;
+        }
+        // 手动游戏选区也可在锁定后复用玩家像素。整窗、自动扩区和攻略仍需找到箭头。
+        var fixedManualCenter = lane.FixedPlayerCenter && !automatic && !gameHud;
         var observation = cropped ? lane.Tracker.LocateCropped(image, locator, timestamp, lane.FixedPlayerCenter)
-            : lane.Tracker.Locate(image, locator, automatic, gameHud, timestamp);
+            : lane.Tracker.Locate(image, locator, automatic, gameHud, timestamp, fixedManualCenter);
         return new(observation, image.Size(), lane.Tracker.TrackingConfidence, lane.Tracker.NeedsWiderSearch,
             lane.Tracker.UsedTemporalMatch, lane.Tracker.MatchState, lane.Tracker.Diagnostics);
     }
@@ -141,7 +155,7 @@ public sealed partial class MainWindow
             if (ExpandMapSearch(lane, capturedRegion, automatic, widenSearch, timestamp)) return null;
             if (timestamp - lane.FailureSince >= 900)
             {
-                ResetMapLane(lane); HideMapMarker(guide ? "guide_full_search" : "game_full_search");
+                ResetMapSearch(lane); HideMapMarker(guide ? "guide_full_search" : "game_full_search");
                 _mapStatus.Text = guide ? "攻略地图丢失，重新搜索完整画面…" : "游戏地图丢失，重新搜索完整窗口…";
             }
             return null;

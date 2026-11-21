@@ -15,10 +15,13 @@ public sealed class MinimapTracker : IDisposable
     private Mat? _gray;
     private Mat? _icons;
     private ArrowDetection? _currentArrow;
+    private Rect? _arrowRegion;
     private Size _frameSize;
     private MapLocator? _local;
     private MapLocation? _localOrigin;
     private long _referenceTime, _lastAttempt = -1000, _lastLocalAttempt = -1000;
+    private const int ReferenceLifetimeMs = 2500;
+    private long? _lastObservedPlayerAt;
     public bool UsedTemporalMatch { get; private set; }
     public double TrackingConfidence { get; private set; }
     public string MatchState { get; private set; } = "idle";
@@ -51,6 +54,7 @@ public sealed class MinimapTracker : IDisposable
         UsedTemporalMatch = false;
         MatchState = "searching";
         _currentArrow = null;
+        _arrowRegion = null;
         MapMatchDiagnostics local = default, global = default;
         var temporalMs = 0d;
         var referenceAge = _reference == null ? (long?)null : timestamp - _referenceTime;
@@ -60,7 +64,9 @@ public sealed class MinimapTracker : IDisposable
         {
             using var crop = new Mat(frame, result.Region);
             var location = result.Location;
-            var arrow = _currentArrow ?? ArrowDetector.DetectNear(crop, location.PlayerPixel ?? new(location.Width / 2d, location.Height / 2d));
+            var arrow = _arrowRegion == result.Region ? _currentArrow
+                : ArrowDetector.DetectNear(crop, location.PlayerPixel ?? new(location.Width / 2d, location.Height / 2d));
+            if (arrow?.PixelCenter != null) _lastObservedPlayerAt = timestamp;
             result = result with { Location = location with
             {
                 PlayerHeading = arrow == null ? null : VisualDirectionTrack.Normalize(arrow.Angle + Math.Atan2(location.B, location.A) * 180 / Math.PI),
@@ -76,24 +82,29 @@ public sealed class MinimapTracker : IDisposable
     private MinimapObservation? LocateCore(Mat frame, MapLocator locator, bool automatic, bool gameHud, long timestamp,
         bool fixedPlayerCenter, ref MapMatchDiagnostics local, ref MapMatchDiagnostics global, ref double temporalMs)
     {
-        if (frame.Size() != _frameSize) Reset();
+        if (_frameSize != default && frame.Size() != _frameSize) Reset();
         _frameSize = frame.Size();
         MinimapObservation? tracked = null;
         if (_reference is { } previous)
         {
             using var crop = new Mat(frame, previous.Region);
             var anchor = previous.Location.PlayerPixel ?? new MapPoint(crop.Width / 2d, crop.Height / 2d);
+            _arrowRegion = previous.Region;
             _currentArrow = ArrowDetector.DetectNear(crop, anchor);
             MatchState = _currentArrow == null ? "player_arrow_missing" : "terrain_motion_unconfirmed";
             // 仅游戏已锁定 HUD 可沿用确认过的中心；位置仍须由当前帧地形重新求得。
             // 攻略可能裁切或切镜头，继续要求玩家箭头。
-            var player = _currentArrow?.PixelCenter ?? (fixedPlayerCenter ? anchor : (MapPoint?)null);
+            var referenceFresh = timestamp - _referenceTime <= ReferenceLifetimeMs;
+            // 地形仍可频繁重锚；沿用游戏玩家像素的期限只从最后一次真正看见箭头算起。
+            var mayReuseAnchor = fixedPlayerCenter && _lastObservedPlayerAt is { } seen
+                && timestamp - seen <= ReferenceLifetimeMs;
+            var player = _currentArrow?.PixelCenter ?? (mayReuseAnchor ? anchor : (MapPoint?)null);
             if (player is { } currentAnchor)
             {
                 var temporalStarted = Stopwatch.GetTimestamp();
                 using var gray = TrackingImage(crop);
                 using var icons = TrackingIcons(crop);
-                if (timestamp - _referenceTime <= 2500 && Translation(_gray!, gray, _icons!, icons) is { } motion)
+                if (referenceFresh && Translation(_gray!, gray, _icons!, icons) is { } motion)
                 {
                     var delta = motion.Shift; _motionConfidence = motion.Confidence;
                     var dx = delta.X * crop.Width / gray.Width; var dy = delta.Y * crop.Height / gray.Height;
@@ -126,20 +137,25 @@ public sealed class MinimapTracker : IDisposable
             }
             if (tracked != null) { UsedTemporalMatch = true; MatchState = "terrain_tracked"; return tracked; }
             // 短暂遮挡不删除绝对参考；不输出旧位置，下一帧仍可尝试邻域定位和地形恢复。
-            if (timestamp - _referenceTime < 2500) return null;
-            _reference = null; _gray?.Dispose(); _gray = null;
+            if (timestamp - _referenceTime < ReferenceLifetimeMs) return null;
+            _reference = null; _gray?.Dispose(); _gray = null; _icons?.Dispose(); _icons = null;
         }
         if (timestamp - _lastAttempt < 300) { MatchState = "search_throttled"; return null; }
         _lastAttempt = timestamp;
         _currentArrow = null;
+        _arrowRegion = null;
         MinimapObservation? found;
-        if (automatic) found = MinimapDetector.Locate(frame, locator, out global, gameHud);
+        // 新选区和过期后的重捕必须有本帧箭头。邻域只有底图描述子，不携带旧选区或旧位置。
+        if (automatic) found = MinimapDetector.Locate(frame, locator, _local, out global, out local, gameHud);
         else
         {
-            var fix = locator.Locate(frame, out global, true);
+            var fix = _local?.Locate(frame, out local, requirePlayerArrow: true)
+                ?? locator.Locate(frame, out global, requirePlayerArrow: true);
             found = fix == null ? null : new(new(0, 0, frame.Width, frame.Height), fix);
         }
         if (found == null) { MatchState = "atlas_not_matched"; return null; }
+        // 自动候选和手动选区的首次绝对匹配都已验证本帧箭头，保留它们确认的中心。
+        _lastObservedPlayerAt = timestamp;
         return Remember(frame, locator, found, timestamp);
     }
 
@@ -215,15 +231,23 @@ public sealed class MinimapTracker : IDisposable
         }
         var best = matches.Select(m => matches.Where(n => Math.Abs(m.X - n.X) < 1.5 && Math.Abs(m.Y - n.Y) < 1.5).ToArray())
             .OrderByDescending(group => group.Length).FirstOrDefault();
-        if (best == null || best.Length < 4 || best.Max(m => m.Px) - best.Min(m => m.Px) < 80 || best.Max(m => m.Py) - best.Min(m => m.Py) < 80) return null;
+        if (best == null || best.Length < 4 || best.Max(m => m.Px) - best.Min(m => m.Px) < 80 || best.Max(m => m.Py) - best.Min(m => m.Py) < 80)
+            return MaskedTerrainMotion.Find(reference, current, referenceIcons, currentIcons);
         return (new(best.Average(m => m.X), best.Average(m => m.Y)), Math.Min(1, best.Length / 6d) * best.Average(m => m.Score));
     }
 
     public void Reset()
     {
-        _reference = null; _gray?.Dispose(); _gray = null; _lastAttempt = _lastLocalAttempt = -1000;
-        _icons?.Dispose(); _icons = null;
+        ResetRegion();
         _local?.Dispose(); _local = null; _localOrigin = null;
+    }
+
+    /// <summary>同一来源改变搜索选区时清空像素参考，保留绝对地图的邻域描述子。</summary>
+    public void ResetRegion()
+    {
+        _frameSize = default; _reference = null; _lastObservedPlayerAt = null;
+        _gray?.Dispose(); _gray = null;
+        _icons?.Dispose(); _icons = null; _lastAttempt = _lastLocalAttempt = -1000;
         _failedFrames = 0; TrackingConfidence = 0;
         Diagnostics = new(0, 0, 0, 0, 0, null);
     }

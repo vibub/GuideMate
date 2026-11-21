@@ -15,6 +15,11 @@ public static class ArrowDetector
         if (game == VisionGame.Endfield) return EndfieldArrowDetector.Detect(bgr);
         using var hsv = new Mat();
         Cv2.CvtColor(bgr, hsv, ColorConversionCodes.BGR2HSV);
+        return DetectHsv(hsv, lowResolution);
+    }
+
+    private static ArrowDetection? DetectHsv(Mat hsv, bool lowResolution)
+    {
         var primary = DetectGeometry(hsv, lowResolution, new(80, 155, 220), new(105, 255, 255));
         var narrow = DetectGeometry(hsv, lowResolution, new(80, 145, 190), new(97, 255, 255));
         var shape = ArrowShapeMatcher.Detect(hsv);
@@ -39,8 +44,74 @@ public static class ArrowDetector
         var side = (int)(Math.Min(frame.Width, frame.Height) * .3);
         var rect = Rect.Intersect(new((int)anchor.X - side / 2, (int)anchor.Y - side / 2, side, side), new(0, 0, frame.Width, frame.Height));
         if (rect.Width < 8 || rect.Height < 8) return null;
+        var normal = DetectRegion(frame, rect, false, out var mixed);
+        if (normal?.Score >= .65) return normal;
+
+        // 固定比例选区在视频缩放后有时只剩十几像素的箭身。按当前帧的实际轮廓
+        // 重新确定采样尺度；优先分离紧贴箭身的偏蓝图标，再处理有色偏的压缩画面。
+        using var crop = new Mat(frame, rect);
+        using var hsv = new Mat();
+        Cv2.CvtColor(crop, hsv, ColorConversionCodes.BGR2HSV);
+        double DistanceToAnchor(Rect bounds) => Math.Sqrt(
+            Math.Pow(rect.X + bounds.X + bounds.Width / 2d - anchor.X, 2)
+            + Math.Pow(rect.Y + bounds.Y + bounds.Height / 2d - anchor.Y, 2));
+        foreach (var narrow in new[] { true, false })
+        {
+            foreach (var bounds in PlayerBounds(hsv, narrow, side).OrderBy(DistanceToAnchor))
+            {
+                if (DistanceToAnchor(bounds) > side * .20) break;
+                var absolute = new Rect(rect.X + bounds.X, rect.Y + bounds.Y, bounds.Width, bounds.Height);
+                var candidate = DetectPlayer(frame, absolute, narrow, mixed);
+                if (candidate == null || candidate.Score < .65) continue;
+                return normal != null && Difference(candidate.Angle, normal.Angle) >= 25 ? null : candidate;
+            }
+        }
+        return normal;
+    }
+
+    internal static IEnumerable<Rect> PlayerBounds(Mat hsv, bool narrow, double maxSide)
+    {
+        using var mask = new Mat();
+        Cv2.InRange(hsv, new Scalar(80, 145, narrow ? 190 : 200), new Scalar(narrow ? 97 : 106, 255, 255), mask);
+        Cv2.FindContours(mask, out var contours, out _, RetrievalModes.External, ContourApproximationModes.ApproxSimple);
+        foreach (var contour in contours)
+        {
+            var bounds = Cv2.BoundingRect(contour);
+            var side = Math.Max(bounds.Width, bounds.Height);
+            var area = Cv2.ContourArea(contour);
+            if (side < 7 || side > maxSide || area < 15) continue;
+            var perimeter = Cv2.ArcLength(contour, true);
+            if (area / (bounds.Width * bounds.Height) <= .72 && 4 * Math.PI * area / (perimeter * perimeter) <= .70)
+                yield return bounds;
+        }
+    }
+
+    internal static ArrowDetection? DetectPlayer(Mat frame, Rect bounds, bool narrow, bool verifyShape = false)
+    {
+        var side = Math.Max(bounds.Width, bounds.Height);
+        var extent = (int)Math.Ceiling(side * .85);
+        var rect = new Rect(bounds.X + bounds.Width / 2 - extent, bounds.Y + bounds.Height / 2 - extent, extent * 2, extent * 2);
+        if (rect.X < 0 || rect.Y < 0 || rect.Right > frame.Width || rect.Bottom > frame.Height) return null;
+        var result = DetectRegion(frame, rect, verifyShape, out _);
+        if (result?.PixelCenter is not { } center || !narrow) return result;
+        var body = new MapPoint(bounds.X + bounds.Width / 2d, bounds.Y + bounds.Height / 2d);
+        // 拟合到邻近图形时不能把它的方向赋给这个候选。位置以源图中实际箭身的边界为准。
+        if (Math.Sqrt(Math.Pow(center.X - body.X, 2) + Math.Pow(center.Y - body.Y, 2)) > Math.Max(2, side * .15)) return null;
+        return result with { PixelCenter = body };
+    }
+
+    private static ArrowDetection? DetectRegion(Mat frame, Rect rect, bool verifyShape, out bool mixed)
+    {
         using var crop = new Mat(frame, rect); using var scaled = new Mat(); Cv2.Resize(crop, scaled, new(160, 160));
-        var result = Detect(scaled, true);
+        using var hsv = new Mat();
+        Cv2.CvtColor(scaled, hsv, ColorConversionCodes.BGR2HSV);
+        mixed = verifyShape || HasJoinedBlueMarker(hsv);
+        var result = mixed ? null : DetectHsv(hsv, true);
+        if (result == null || result.Score < .65)
+        {
+            var isolated = BrightBody(scaled, hsv);
+            if (isolated != null && (result == null || Difference(isolated.Angle, result.Angle) < 25)) result = isolated;
+        }
         if (result?.PixelCenter is not { } center) return null;
         var radians = result.Angle * Math.PI / 180;
         return result with
@@ -48,6 +119,70 @@ public static class ArrowDetector
             PixelCenter = new(rect.X + center.X * rect.Width / 160, rect.Y + center.Y * rect.Height / 160),
             Angle = VisualDirectionTrack.Normalize(Math.Atan2(Math.Sin(radians) * rect.Width, Math.Cos(radians) * rect.Height) * 180 / Math.PI)
         };
+    }
+
+    // 色度压缩会把相邻蓝标边缘染成青色。只在同一个高亮连通域同时含有足够的
+    // 青色和偏蓝像素时放弃易受干扰的宽色几何投票，保留普通画面的原有识别。
+    private static bool HasJoinedBlueMarker(Mat hsv)
+    {
+        using var blue = new Mat();
+        Cv2.InRange(hsv, new Scalar(98, 145, 190), new Scalar(106, 255, 255), blue);
+        if (Cv2.CountNonZero(blue) < 8) return false;
+        using var wide = new Mat();
+        Cv2.InRange(hsv, new Scalar(80, 145, 190), new Scalar(106, 255, 255), wide);
+        Cv2.FindContours(wide, out var contours, out _, RetrievalModes.External, ContourApproximationModes.ApproxSimple);
+        foreach (var contour in contours)
+        {
+            var area = Cv2.ContourArea(contour);
+            if (area < hsv.Total() * .02 || area > hsv.Total() * .55) continue;
+            var b = Cv2.BoundingRect(contour);
+            if (!b.Contains(hsv.Width / 2, hsv.Height / 2)) continue;
+            using var component = new Mat(hsv.Size(), MatType.CV_8UC1, Scalar.Black);
+            Cv2.DrawContours(component, [contour], 0, Scalar.White, -1);
+            Cv2.BitwiseAnd(component, blue, component);
+            var blueArea = Cv2.CountNonZero(component);
+            if (blueArea >= area * .045 && blueArea <= area * .85) return true;
+        }
+        return false;
+    }
+
+    // JPEG 保留的亮度细节通常多于色度细节。在青色像素中估计箭身亮度，
+    // 逐层排除较暗的蓝标，再用现有的完整箭形模板、尾凹口和方向唯一性门槛复核。
+    private static ArrowDetection? BrightBody(Mat bgr, Mat hsv)
+    {
+        using var cyan = new Mat();
+        Cv2.InRange(hsv, new Scalar(77, 100, 130), new Scalar(107, 255, 255), cyan);
+        using var gray = new Mat();
+        Cv2.CvtColor(bgr, gray, ColorConversionCodes.BGR2GRAY);
+        var center = new Rect(hsv.Width * 3 / 10, hsv.Height * 3 / 10, hsv.Width * 4 / 10, hsv.Height * 4 / 10);
+        using var centerCyan = new Mat(cyan, center);
+        var count = Cv2.CountNonZero(centerCyan);
+        if (count < 15) return null;
+        using var centerGray = new Mat(gray, center);
+        using var histogram = new Mat();
+        Cv2.CalcHist([centerGray], [0], centerCyan, histogram, 1, [256], [new Rangef(0, 256)]);
+        histogram.GetArray(out float[] bins);
+        var peak = 255;
+        for (var n = 0f; peak > 0; peak--)
+        {
+            n += bins[peak];
+            if (n >= count * .06) break;
+        }
+
+        using var mask = new Mat();
+        using var kernel = Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(3, 3));
+        ArrowDetection? best = null;
+        foreach (var fraction in new[] { .88, .84, .80 })
+        {
+            Cv2.Threshold(gray, mask, peak * fraction, 255, ThresholdTypes.Binary);
+            Cv2.BitwiseAnd(mask, cyan, mask);
+            Cv2.MorphologyEx(mask, mask, MorphTypes.Close, kernel);
+            var candidate = ArrowShapeMatcher.DetectMask(mask, requireVisibleGap: true);
+            if (candidate == null) continue;
+            if (best != null && Difference(candidate.Angle, best.Angle) >= 25) return null;
+            if (best == null || candidate.Score > best.Score) best = candidate;
+        }
+        return best;
     }
 
     private static ArrowDetection? DetectGeometry(Mat hsv, bool lowResolution, Scalar lower, Scalar upper)
