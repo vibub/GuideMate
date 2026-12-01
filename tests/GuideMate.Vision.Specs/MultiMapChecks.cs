@@ -44,6 +44,16 @@ internal static class MultiMapChecks
             Cv2.Circle(desktop, new(140, 140), 118, Scalar.White, 2);
             var fullHud = atlases.Search(desktop, true, true, null);
             Check(fullHud.MapId == maps[1].Id && IsPosition(fullHud, 300, 260), "整窗游戏采样可检测并定位地下 HUD");
+            Cv2.FillPoly(desktop, [new Point[] { new(580, 326), new(596, 364), new(580, 354), new(564, 364) }],
+                new Scalar(255, 220, 20));
+            var regions = MinimapDetector.FindCandidates(desktop).Take(4).ToArray();
+            Check(regions[0].Region.X > 350 && regions.Skip(1).Any(candidate => candidate.Region.X < 100),
+                "无地形的较大青色图标先于真实小地图成为裁切候选");
+            using (var decoy = new Mat(desktop, regions[0].Region))
+                Check(atlases.Search(decoy, false, false, null).Candidates.Count == 0, "首个裁切没有可投票的地图候选");
+            var laterRegion = atlases.Search(desktop, true, false, null);
+            Check(laterRegion.MapId == maps[1].Id && IsPosition(laterRegion, 300, 260),
+                "后续裁切重新投票并定位到正确楼层");
             Check(second.Candidates.Contains(maps[0].Id), "找回位置时重新复核原楼层");
             Check(atlases.Search(blank, false, false, second.MapId).Observation == null, "黑帧无新定位");
             Check(atlases.Search(lowerHud, false, false, second.MapId, () => true).Observation == null, "超时搜索不返回部分候选的定位");

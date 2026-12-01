@@ -5,13 +5,18 @@ namespace GuideMate.App;
 
 public sealed partial class MainWindow
 {
+    private const int MapLocalRetryWindowMs = 200;
+
     private static MapFrameResult LocateMapScene(MapLane lane, int revision, Cv.Mat image, MapAtlasSet maps,
         bool automatic, bool cropped, bool gameHud, long timestamp)
     {
         PrepareMapFrame(lane, revision);
         var activeMap = lane.WorkerLocation?.MapId;
         MapFrameResult? tracking = null;
-        if (activeMap != null && lane.WorkerHasCurrentMap)
+        var retryUntil = lane.WorkerLocalRetryUntil;
+        lane.WorkerLocalRetryUntil = null;
+        if (activeMap != null && lane.WorkerHasCurrentMap
+            && (retryUntil == null || timestamp <= retryUntil && lane.Tracker.HasFreshReference(timestamp)))
         {
             tracking = TrackMapFrame(lane, image, maps.GetLocator(activeMap), automatic, cropped, gameHud, timestamp, allowGlobalSearch: false);
             if (tracking.Observation is { } found)
@@ -20,8 +25,20 @@ public sealed partial class MainWindow
                 if (MapTrackConfirmation.AreCompatible(lane.WorkerLocation, tracked))
                 {
                     lane.WorkerLocation = tracked;
-                    return tracking with { Observation = found with { Location = tracked } };
+                    return tracking with
+                    {
+                        Observation = found with { Location = tracked },
+                        SceneConfirmed = retryUntil != null,
+                        MatchState = retryUntil != null ? "map_local_recovered" : tracking.MatchState
+                    };
                 }
+            }
+            else if (retryUntil == null && lane.Tracker.HasFreshReference(timestamp)
+                && Environment.TickCount64 - timestamp < MapLocalRetryWindowMs)
+            {
+                // 本帧仍隐藏。下一帧可用现有参考验证新位置，失败后立即转入跨地图搜索。
+                lane.WorkerLocalRetryUntil = timestamp + MapLocalRetryWindowMs;
+                return tracking with { MatchState = "map_local_retry_pending", WidenSearch = false };
             }
         }
 

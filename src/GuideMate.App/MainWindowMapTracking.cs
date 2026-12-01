@@ -18,7 +18,7 @@ public sealed partial class MainWindow
         public int Revision, LastSourceReset, WorkerRevision = -1;
         public MapLocation? WorkerLocation, PendingMapLocation;
         public bool WorkerHasCurrentMap;
-        public long? LastMapSearch;
+        public long? LastMapSearch, WorkerLocalRetryUntil;
         public string? LastConfirmedMapId;
         public ArrowRegion? CaptureRegion;
         public MapLocation? Position;
@@ -164,9 +164,11 @@ public sealed partial class MainWindow
             lane.Tracker.Reset();
             lane.WorkerLocation = null;
             lane.WorkerHasCurrentMap = false;
+            lane.LastMapSearch = null;
         }
         else lane.Tracker.ResetRegion();
         lane.PendingMapLocation = null;
+        lane.WorkerLocalRetryUntil = null;
         lane.WorkerRevision = revision;
     }
 

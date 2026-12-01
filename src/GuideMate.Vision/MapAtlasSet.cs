@@ -141,7 +141,6 @@ public sealed class MapAtlasSet : IDisposable
             => new(observation, id, [.. checkedMaps], ambiguous,
                 new(Stopwatch.GetElapsedTime(started).TotalMilliseconds - diagnostics.LockWaitMs, diagnostics.LockWaitMs));
         var surface = BuiltInMapAssets.SurfaceMap.Id;
-        string[]? ids = null;
         var temporary = new Dictionary<string, MapLocator>(StringComparer.Ordinal);
         try
         {
@@ -150,21 +149,17 @@ public sealed class MapAtlasSet : IDisposable
                 if (shouldStop?.Invoke() == true) return Result();
                 using var crop = new Mat(frame, candidate.Region);
                 using var query = new MapLocator.Query(crop, candidate.Player);
-                if (ids == null)
-                {
-                    var votes = new Dictionary<string, double>(StringComparer.Ordinal);
-                    Vote(query.Raw, votes, ref diagnostics);
-                    if (query.PrepareMasked()) Vote(query.Masked, votes, ref diagnostics);
-                    var selected = votes.OrderByDescending(x => x.Value).ThenBy(x => x.Key, StringComparer.Ordinal)
-                        .Take(CandidateLimit).Select(x => x.Key).ToList();
-                    if (_resources.ContainsKey(surface)) selected.Insert(0, surface);
-                    if (activeMapId != null && _resources.ContainsKey(activeMapId)) selected.Insert(0, activeMapId);
-                    ids = selected.Distinct(StringComparer.Ordinal).ToArray();
-                }
+                var votes = new Dictionary<string, double>(StringComparer.Ordinal);
+                Vote(query.Raw, votes, ref diagnostics);
+                if (query.PrepareMasked()) Vote(query.Masked, votes, ref diagnostics);
+                var selected = votes.OrderByDescending(x => x.Value).ThenBy(x => x.Key, StringComparer.Ordinal)
+                    .Take(CandidateLimit).Select(x => x.Key).ToList();
+                if (_resources.ContainsKey(surface)) selected.Insert(0, surface);
+                if (activeMapId != null && _resources.ContainsKey(activeMapId)) selected.Insert(0, activeMapId);
 
                 // 临时候选只在本次搜索存在。已锁定地图及地表索引由会话复用。
                 var hits = new List<(string Id, MapLocator.GeometricMatch Match)>();
-                foreach (var id in ids)
+                foreach (var id in selected.Distinct(StringComparer.Ordinal))
                 {
                     if (shouldStop?.Invoke() == true) return Result();
                     checkedMaps.Add(id);

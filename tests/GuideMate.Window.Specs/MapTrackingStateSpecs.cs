@@ -172,11 +172,18 @@ internal static class MapTrackingStateSpecs
                 Cv.Cv2.FillPoly(undergroundHud, [new Cv.Point[] { new(126, 108), new(135, 131), new(126, 125), new(117, 131) }],
                     new Cv.Scalar(255, 220, 20));
                 var locateScene = windowType.GetMethod("LocateMapScene", methods)!;
+                var sceneState = locateScene.ReturnType.GetProperty("MatchState")!;
+                var sceneConfirmed = locateScene.ReturnType.GetProperty("SceneConfirmed")!;
                 (string State, string? Id) SceneSample(Cv.Mat frame, long time)
                 {
                     var result = locateScene.Invoke(null, [guide, Get<int>(guide, "Revision"), frame, atlasSet, false, false, false, time])!;
-                    return ((string)locateScene.ReturnType.GetProperty("MatchState")!.GetValue(result)!,
-                        (observation.GetValue(result) as MinimapObservation)?.Location.MapId);
+                    var location = (observation.GetValue(result) as MinimapObservation)?.Location;
+                    var state = (string)sceneState.GetValue(result)!;
+                    if (state == "map_local_recovered")
+                        Check(sceneConfirmed.GetValue(result) is true && location != null
+                            && Math.Abs(location.Position.X - 171) < 2 && Math.Abs(location.Position.Y - 173) < 2,
+                            "局部恢复帧通过显示确认并输出当前移动后的坐标");
+                    return (state, location?.MapId);
                 }
                 reset.Invoke(null, [guide]);
                 var seek = Environment.TickCount64;
@@ -184,11 +191,47 @@ internal static class MapTrackingStateSpecs
                     && SceneSample(firstHud, seek + 80) == ("map_search_throttled", null)
                     && SceneSample(firstHud, seek + 320) == ("map_confirmed", "Teyvat"),
                     "暂停在同一攻略帧时可再次绝对匹配，节流样本保留待确认地图");
-                var firstUnderground = Environment.TickCount64 + 640;
-                Check(SceneSample(undergroundHud, firstUnderground) == ("map_confirmation_pending", null)
-                    && SceneSample(undergroundHud, firstUnderground + 80) == ("map_search_throttled", null)
-                    && SceneSample(undergroundHud, firstUnderground + 320) == ("map_confirmed", floorId),
-                    "地下画面首次匹配和节流期间没有旧地表结果，第二次绝对匹配才切层");
+                using var blank = new Cv.Mat(firstHud.Size(), Cv.MatType.CV_8UC3, Cv.Scalar.Black);
+                using var shiftedHud = shifted.Clone();
+                Cv.Cv2.FillPoly(shiftedHud, [new Cv.Point[] { new(126, 108), new(135, 131), new(126, 125), new(117, 131) }],
+                    new Cv.Scalar(255, 220, 20));
+                var gap = Environment.TickCount64 + 640;
+                Check(SceneSample(blank, gap) == ("map_local_retry_pending", null)
+                    && SceneSample(shiftedHud, gap + 80) == ("map_local_recovered", "Teyvat"),
+                    "单次黑帧保持隐藏，下一有效帧就恢复同一楼层");
+
+                Check(SceneSample(blank, gap + 160) == ("map_local_retry_pending", null)
+                    && SceneSample(blank, gap + 240) == ("map_not_matched", null)
+                    && SceneSample(firstHud, gap + 560) == ("map_confirmation_pending", null)
+                    && SceneSample(firstHud, gap + 880) == ("map_confirmed", "Teyvat"),
+                    "连续两帧失败恢复跨地图搜索和两次确认");
+                Check(SceneSample(blank, gap + 960) == ("map_local_retry_pending", null)
+                    && SceneSample(firstHud, gap + 1161) == ("map_search_throttled", null)
+                    && SceneSample(firstHud, gap + 1200) == ("map_confirmation_pending", null)
+                    && SceneSample(firstHud, gap + 1520) == ("map_confirmed", "Teyvat"),
+                    "超过 200 毫秒的下一帧回到正常的跨地图搜索");
+
+                var firstUnderground = gap + 1920;
+                Check(SceneSample(undergroundHud, firstUnderground) == ("map_local_retry_pending", null)
+                    && SceneSample(undergroundHud, firstUnderground + 80) == ("map_confirmation_pending", null)
+                    && SceneSample(undergroundHud, firstUnderground + 160) == ("map_search_throttled", null)
+                    && SceneSample(undergroundHud, firstUnderground + 400) == ("map_confirmed", floorId),
+                    "同平面坐标换层，第二次绝对匹配前始终保持隐藏");
+
+                reset.Invoke(null, [guide]);
+                Check(SceneSample(firstHud, firstUnderground + 480) == ("map_confirmation_pending", null)
+                    && SceneSample(firstHud, firstUnderground + 800) == ("map_confirmed", "Teyvat"),
+                    "来源重置后首帧可搜索，仍由新来源的两次匹配重新确认");
+                using var farHud = new Cv.Mat(fullFrame, new Cv.Rect(25, 19, 240, 240));
+                Check(SceneSample(farHud, firstUnderground + 1120) == ("map_local_retry_pending", null)
+                    && SceneSample(farHud, firstUnderground + 1200) == ("map_confirmation_pending", null)
+                    && SceneSample(farHud, firstUnderground + 1520) == ("map_confirmed", "Teyvat"),
+                    "同一底图远距离传送，旧参考不能确认新坐标");
+
+                var referenceExpiry = firstUnderground + 1520 + 2500;
+                Check(SceneSample(blank, referenceExpiry - 40) == ("map_local_retry_pending", null)
+                    && SceneSample(farHud, referenceExpiry + 40) == ("map_confirmation_pending", null),
+                    "绝对参考在两帧之间过期时，恢复仍须重新绝对定位");
             }
             finally { Directory.Delete(sceneDirectory, recursive: true); }
             Console.WriteLine($"PASS {checks} synthetic map state checks; no desktop windows, live game or user profile used");

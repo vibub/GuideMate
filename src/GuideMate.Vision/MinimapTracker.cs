@@ -30,6 +30,8 @@ public sealed class MinimapTracker : IDisposable
     public bool NeedsWiderSearch => _failedFrames >= 3;
     public MapTrackingDiagnostics Diagnostics { get; private set; } = new(0, 0, 0, 0, 0, null);
 
+    public bool HasFreshReference(long timestamp) => _reference != null && timestamp - _referenceTime <= ReferenceLifetimeMs;
+
     /// <summary>采集从整帧切换为已锁定选区时，保留绝对参考并换算裁切后的像素尺度。</summary>
     public MinimapObservation? LocateCropped(Mat frame, MapLocator locator, long timestamp, bool fixedPlayerCenter = false,
         bool allowGlobalSearch = true)
@@ -112,7 +114,7 @@ public sealed class MinimapTracker : IDisposable
             MatchState = _currentArrow == null ? "player_arrow_missing" : "terrain_motion_unconfirmed";
             // 仅游戏已锁定 HUD 可沿用确认过的中心；位置仍须由当前帧地形重新求得。
             // 攻略可能裁切或切镜头，继续要求玩家箭头。
-            var referenceFresh = timestamp - _referenceTime <= ReferenceLifetimeMs;
+            var referenceFresh = HasFreshReference(timestamp);
             // 地形仍可频繁重锚；沿用游戏玩家像素的期限只从最后一次真正看见箭头算起。
             var mayReuseAnchor = fixedPlayerCenter && _lastObservedPlayerAt is { } seen
                 && timestamp - seen <= ReferenceLifetimeMs;
