@@ -1,8 +1,71 @@
+using System.Diagnostics;
+using GuideMate.Core;
 using GuideMate.Vision;
 using OpenCvSharp;
 
 internal static class MapFrameDiagnostic
 {
+    public static async Task RunMultiMapClipAsync(string video, string dataDirectory, double center)
+    {
+        var cache = await BuiltInMapAssets.FindCachedAsync(dataDirectory, default)
+            ?? throw new InvalidOperationException("指定隔离资料目录没有已验证的地图缓存。");
+        if (cache.Maps.Count < 2) throw new InvalidOperationException("隔离资料目录尚未安装多地图资源。");
+        var watch = Stopwatch.StartNew();
+        using var maps = new MapAtlasSet(cache.Directory, cache.Maps);
+        var catalogMs = watch.ElapsedMilliseconds;
+        maps.WarmUpScenes();
+        var surface = maps.GetLocator(BuiltInMapAssets.SurfaceMap.Id);
+        Console.WriteLine($"multi-map setup: maps={cache.Maps.Count} indexMs={watch.ElapsedMilliseconds} catalogMs={catalogMs}");
+        using var pinned = new MinimapTracker();
+        using var automatic = new MinimapTracker();
+        var confirmation = new MapTrackConfirmation();
+        string? activeId = null;
+        var located = 0;
+        for (var i = 0; i < 9; i++)
+        {
+            var time = Math.Max(0, center - 2) + i * .5;
+            using var frame = Cv2.ImDecode(await VideoAnalysis.PreviewAsync(VideoAnalysis.FindFfmpeg()!, video, time), ImreadModes.Color);
+            watch.Restart();
+            var baseline = pinned.Locate(frame, surface, true, false, i * 500);
+            var baselineMs = watch.ElapsedMilliseconds;
+            watch.Restart();
+            var result = activeId == null ? null : automatic.Locate(frame, maps.GetLocator(activeId), true, false, i * 500,
+                allowGlobalSearch: false);
+            MapSearchResult? search = null;
+            if (result == null)
+            {
+                search = maps.Search(frame, true, false, activeId, () => watch.ElapsedMilliseconds > 1200);
+                if (search.Observation is { } hit)
+                {
+                    var position = hit.Location with { MapId = search.MapId };
+                    if (confirmation.Accept(position) != null)
+                    {
+                        activeId = search.MapId!;
+                        result = automatic.AcceptAbsolute(frame, maps.GetLocator(activeId), hit with { Location = position }, i * 500);
+                        confirmation.Reset();
+                    }
+                }
+                else confirmation.Reset();
+            }
+            var elapsed = watch.ElapsedMilliseconds;
+            if (result != null) located++;
+            Console.WriteLine($"multi-map time={time:F1}s pinned={baseline != null} pinnedMs={baselineMs} " +
+                $"automatic={result != null} automaticMs={elapsed} map={activeId ?? search?.MapId} " +
+                $"ambiguous={search?.Ambiguous} state={(search != null ? "search" : automatic.MatchState)} candidates={search?.Candidates.Count}");
+        }
+        Console.WriteLine($"multi-map located={located}/9; decoding/capture excluded; no ground-truth position or live FPS");
+        using var paired = Cv2.ImDecode(await VideoAnalysis.PreviewAsync(VideoAnalysis.FindFfmpeg()!, video, center), ImreadModes.Color);
+        var cold = await Task.WhenAll(ProbeAsync(), ProbeAsync());
+        Console.WriteLine($"multi-map concurrent cold: {string.Join(", ", cold.Select(x => $"{x.Result.MapId ?? "unavailable"}/{x.Milliseconds}ms"))}");
+
+        Task<(MapSearchResult Result, long Milliseconds)> ProbeAsync() => Task.Run(() =>
+        {
+            var started = Stopwatch.StartNew();
+            var result = maps.Search(paired, true, false, null, () => started.ElapsedMilliseconds > 1200);
+            return (result, started.ElapsedMilliseconds);
+        });
+    }
+
     public static async Task RunClipAsync(string video, string resources, double center)
     {
         using var locator = new MapLocator(resources);
@@ -12,7 +75,7 @@ internal static class MapFrameDiagnostic
         {
             var time = Math.Max(0, center - 2) + i * .5;
             using var frame = Cv2.ImDecode(await VideoAnalysis.PreviewAsync(VideoAnalysis.FindFfmpeg()!, video, time), ImreadModes.Color);
-            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var watch = Stopwatch.StartNew();
             var result = tracker.Locate(frame, locator, true, false, i * 500);
             var elapsed = watch.ElapsedMilliseconds;
             if (result != null) found++;

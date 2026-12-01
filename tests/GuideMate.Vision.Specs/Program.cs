@@ -10,6 +10,11 @@ if (args.Length == 4 && args[0] == "--map-clip")
     await MapFrameDiagnostic.RunClipAsync(args[1], args[2], double.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture));
     return;
 }
+if (args.Length == 4 && args[0] == "--multi-map-clip")
+{
+    await MapFrameDiagnostic.RunMultiMapClipAsync(args[1], args[2], double.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture));
+    return;
+}
 if (args.Length == 3 && args[0] == "--map-frame")
 {
     MapFrameDiagnostic.Run(args[1], args[2]);
@@ -30,12 +35,13 @@ if (args.Length == 3 && args[0] == "--built-in-map")
     await BuiltInMapChecks.RunAsync(args[1], args[2]);
     return;
 }
-if (args is ["--bettergi-update"])
+if (args.Length is 1 or 2 && args[0] == "--bettergi-update")
 {
-    await BetterGiMapUpdateChecks.RunAsync();
+    await BetterGiMapUpdateChecks.RunAsync(args.Length == 2 ? args[1] : null);
     return;
 }
 checks += MapTrackingChecks.Run();
+checks += MultiMapChecks.Run();
 if (args.Contains("--map-only")) return;
 void Check(bool condition, string name)
 {

@@ -1,0 +1,66 @@
+using GuideMate.Vision;
+using Cv = OpenCvSharp;
+
+namespace GuideMate.App;
+
+public sealed partial class MainWindow
+{
+    private static MapFrameResult LocateMapScene(MapLane lane, int revision, Cv.Mat image, MapAtlasSet maps,
+        bool automatic, bool cropped, bool gameHud, long timestamp)
+    {
+        PrepareMapFrame(lane, revision);
+        var activeMap = lane.WorkerLocation?.MapId;
+        MapFrameResult? tracking = null;
+        if (activeMap != null && lane.WorkerHasCurrentMap)
+        {
+            tracking = TrackMapFrame(lane, image, maps.GetLocator(activeMap), automatic, cropped, gameHud, timestamp, allowGlobalSearch: false);
+            if (tracking.Observation is { } found)
+            {
+                var tracked = found.Location with { MapId = activeMap };
+                if (MapTrackConfirmation.AreCompatible(lane.WorkerLocation, tracked))
+                {
+                    lane.WorkerLocation = tracked;
+                    return tracking with { Observation = found with { Location = tracked } };
+                }
+            }
+        }
+
+        // 全图恢复要重新比较场景，避免相同平面坐标上的另一层命中旧索引。
+        lane.WorkerHasCurrentMap = false;
+        var diagnostics = tracking?.Diagnostics ?? new MapTrackingDiagnostics(0, 0, 0, 0, 0, null);
+        var widen = tracking?.WidenSearch == true;
+        bool Expired() => Environment.TickCount64 - timestamp > 1200;
+        if (Expired() || lane.LastMapSearch is { } last && timestamp - last < 300)
+            return new(null, image.Size(), 0, widen, false, "map_search_throttled", diagnostics)
+                { ScenePending = lane.PendingMapLocation != null };
+
+        lane.LastMapSearch = timestamp;
+        var search = maps.Search(image, automatic && !cropped, gameHud, activeMap, Expired);
+        diagnostics = diagnostics with
+        {
+            GlobalMatchMs = diagnostics.GlobalMatchMs + search.Diagnostics.MatchMs,
+            GlobalLockWaitMs = diagnostics.GlobalLockWaitMs + search.Diagnostics.LockWaitMs
+        };
+        if (search.Observation is not { } absolute)
+        {
+            lane.PendingMapLocation = null;
+            return new(null, image.Size(), 0, widen, false, search.Ambiguous ? "map_search_ambiguous" : "map_not_matched", diagnostics)
+                { MapCandidates = search.Candidates };
+        }
+
+        var identified = absolute.Location with { MapId = search.MapId };
+        if (!MapTrackConfirmation.AreCompatible(lane.PendingMapLocation, identified))
+        {
+            lane.PendingMapLocation = identified;
+            return new(null, image.Size(), 0, false, false, "map_confirmation_pending", diagnostics)
+                { MapCandidates = search.Candidates, ScenePending = true };
+        }
+
+        lane.PendingMapLocation = null;
+        var confirmed = lane.Tracker.AcceptAbsolute(image, maps.GetLocator(search.MapId!), absolute with { Location = identified }, timestamp);
+        lane.WorkerLocation = identified;
+        lane.WorkerHasCurrentMap = true;
+        return new(confirmed, image.Size(), identified.Confidence, false, false, "map_confirmed", diagnostics)
+            { MapCandidates = search.Candidates, SceneConfirmed = true };
+    }
+}

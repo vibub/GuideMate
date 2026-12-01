@@ -11,6 +11,8 @@ public static partial class BuiltInMapAssets
     public const string DescriptorsFile = "Teyvat_0_2048_SIFT.mat.png";
     public const string PackageUrl = "https://api.nuget.org/v3-flatcontainer/bettergi.assets.map/1.0.25/bettergi.assets.map.1.0.25.nupkg";
     public const string PackageHash = "278EE3542E8C255BF35C70E7CD896F7AB991E1CEEACDD3A4D6326FFD0CE5AAD0";
+    private const string MapArchivePrefix = "contentFiles/any/any/Assets/Map/";
+    public static MapAsset SurfaceMap { get; } = new("Teyvat", "提瓦特地表", 22 * 2048, 19 * 2048, KeypointsFile, DescriptorsFile);
     private static readonly (string Name, string Hash)[] Files =
     [
         (KeypointsFile, "53A6448EE99EE19261522351E85CBC94FD3D58E61D3C4CA614D78F10B9F0F0F1"),
@@ -95,9 +97,12 @@ public static partial class BuiltInMapAssets
         if (received != size) throw new InvalidDataException("地图资源包下载不完整。");
     }
 
-    private static async Task ExtractFeatureAsync(ZipArchive archive, string name, string path, CancellationToken cancellationToken)
+    private static Task ExtractFeatureAsync(ZipArchive archive, string name, string path, CancellationToken cancellationToken)
+        => ExtractMapEntryAsync(archive, "Teyvat/" + name, path, cancellationToken);
+
+    private static async Task ExtractMapEntryAsync(ZipArchive archive, string name, string path, CancellationToken cancellationToken)
     {
-        var entry = archive.GetEntry("contentFiles/any/any/Assets/Map/Teyvat/" + name)
+        var entry = archive.GetEntry(MapArchivePrefix + name)
             ?? throw new InvalidDataException("地图资源包缺少 " + name);
         await using var source = entry.Open();
         await using var target = File.Create(path);

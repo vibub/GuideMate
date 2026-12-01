@@ -1,7 +1,10 @@
 namespace GuideMate.Core;
 
 /// <summary>独立的地图校准，不改动既有箭头方向选区。</summary>
-public sealed record MapTrackingProfile(string AtlasPath, ArrowRegion? GuideRegion, ArrowRegion? GameRegion);
+public sealed record MapTrackingProfile(string AtlasPath, ArrowRegion? GuideRegion, ArrowRegion? GameRegion)
+{
+    public string? BuiltInMapId { get; init; }
+}
 
 public readonly record struct MapPoint(double X, double Y);
 
@@ -12,10 +15,15 @@ public sealed class MapTrackConfirmation
     public MapLocation? Accept(MapLocation? current)
     {
         var previous = _previous; _previous = current;
-        if (previous == null || current == null) return null;
+        return AreCompatible(previous, current) ? current : null;
+    }
+
+    public static bool AreCompatible(MapLocation? previous, MapLocation? current)
+    {
+        if (previous == null || current == null || previous.MapId != current.MapId) return false;
         var p = current.ToMinimap(previous.Position);
         var anchor = current.PlayerPixel ?? new MapPoint(current.Width / 2d, current.Height / 2d);
-        return Math.Abs(p.X - anchor.X) < 40 && Math.Abs(p.Y - anchor.Y) < 40 ? current : null;
+        return Math.Abs(p.X - anchor.X) < 40 && Math.Abs(p.Y - anchor.Y) < 40;
     }
     public void Reset() => _previous = null;
 }
@@ -23,6 +31,7 @@ public sealed class MapTrackConfirmation
 /// <summary>小地图像素到统一底图像素的相似变换。</summary>
 public sealed record MapLocation(double A, double B, double Tx, double Ty, int Width, int Height, double Confidence)
 {
+    public string? MapId { get; init; }
     public MapPoint? PlayerPixel { get; init; }
     /// <summary>统一底图中的玩家朝向：北为 0，顺时针递增。</summary>
     public double? PlayerHeading { get; init; }

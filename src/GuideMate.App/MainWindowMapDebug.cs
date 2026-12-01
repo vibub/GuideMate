@@ -116,7 +116,8 @@ public sealed partial class MainWindow
         TraceMap("display_state", new { state, visible, visibilityChanged, hideCategory = visible ? null : category,
             hiddenDurationMs, guideAgeMs = _guideMap.Stamp == 0 ? (long?)null : now - _guideMap.Stamp,
             gameAgeMs = _gameMap.Stamp == 0 ? (long?)null : now - _gameMap.Stamp,
-            guideBusy = _guideMap.Busy, gameBusy = _gameMap.Busy, guideHeading = _guideMap.Position?.PlayerHeading });
+            guideBusy = _guideMap.Busy, gameBusy = _gameMap.Busy, guideHeading = _guideMap.Position?.PlayerHeading,
+            guideMap = _guideMap.Position?.MapId, gameMap = _gameMap.Position?.MapId });
     }
 
     private void CompleteMapDebug(MapDebugLog log)
@@ -148,6 +149,7 @@ public sealed partial class MainWindow
             recognitionMs = finished - captured, timings = result?.Diagnostics,
             totalMs = finished - started, found = position != null,
             matchState = result?.MatchState, temporal = result?.Temporal, confidence = result?.Confidence,
+            map = position?.MapId, mapCandidates = result?.MapCandidates, sceneConfirmed = result?.SceneConfirmed,
             widen = result?.WidenSearch, rawHeading = position?.PlayerHeading, headingConfidence = position?.HeadingConfidence,
             guideIntervalMs = _guideMap.GuideInterval });
     }

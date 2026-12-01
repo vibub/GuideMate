@@ -1,0 +1,100 @@
+using GuideMate.Core;
+using GuideMate.Vision;
+using OpenCvSharp;
+
+internal static class MultiMapChecks
+{
+    public static int Run()
+    {
+        var checks = 0;
+        void Check(bool condition, string name)
+        {
+            if (!condition) throw new Exception("FAILED multi-map: " + name);
+            Console.WriteLine("PASS multi-map: " + name); checks++;
+        }
+
+        var directory = Directory.CreateTempSubdirectory("GuideMate-atlas-test-");
+        try
+        {
+            using var upper = Terrain(751);
+            using var lower = Terrain(913);
+            using var blank = new Mat(240, 240, MatType.CV_8UC3, Scalar.Black);
+            Cv2.ImWrite(Path.Combine(directory.FullName, "upper.png"), upper);
+            Cv2.ImWrite(Path.Combine(directory.FullName, "lower.png"), lower);
+            Cv2.ImWrite(Path.Combine(directory.FullName, "blank.png"), blank);
+            var maps = MapAtlasSet.BuildAssets(directory.FullName,
+                [new("Teyvat/test-upper", "测试地下上层", 0, 0, null, null, "upper.png"),
+                 new("Teyvat/test-lower", "测试地下下层", 0, 0, null, null, "lower.png"),
+                 new("Teyvat/test-blank", "空底图", 0, 0, null, null, "blank.png", Optional: true)], default);
+            Check(maps.Count == 2 && maps.All(map => map.SearchDescriptorsPath != null),
+                "生成可重载的楼层特征并跳过无地形图层");
+
+            using var atlases = new MapAtlasSet(directory.FullName, maps);
+            var region = new Rect(180, 140, 240, 240);
+            using var upperHud = Hud(upper, region);
+            using var lowerHud = Hud(lower, region);
+            var first = atlases.Search(upperHud, false, false, null);
+            var second = atlases.Search(lowerHud, false, false, first.MapId);
+            Check(first.MapId == maps[0].Id && IsPosition(first, 300, 260), "独立定位到上层");
+            Check(second.MapId == maps[1].Id && IsPosition(second, 300, 260),
+                "相同平面位置仍可切换到底层");
+            using var desktop = new Mat(660, 960, MatType.CV_8UC3, Scalar.Black);
+            using var hudRegion = new Mat(desktop, new Rect(20, 20, 240, 240));
+            lowerHud.CopyTo(hudRegion);
+            Cv2.Circle(desktop, new(140, 140), 118, Scalar.White, 2);
+            var fullHud = atlases.Search(desktop, true, true, null);
+            Check(fullHud.MapId == maps[1].Id && IsPosition(fullHud, 300, 260), "整窗游戏采样可检测并定位地下 HUD");
+            Check(second.Candidates.Contains(maps[0].Id), "找回位置时重新复核原楼层");
+            Check(atlases.Search(blank, false, false, second.MapId).Observation == null, "黑帧无新定位");
+            Check(atlases.Search(lowerHud, false, false, second.MapId, () => true).Observation == null, "超时搜索不返回部分候选的定位");
+
+            using var tracker = new MinimapTracker();
+            var firstMap = atlases.GetLocator(first.MapId!);
+            tracker.AcceptAbsolute(upperHud, firstMap, first.Observation!, 0);
+            Check(tracker.Locate(lowerHud, firstMap, false, false, 120, allowGlobalSearch: false) == null,
+                "切层后旧图层不延用位置");
+            tracker.Reset();
+            Check(tracker.Locate(upperHud, firstMap, false, false, 240, allowGlobalSearch: false) == null,
+                "失锁时旧图层的全图匹配交给多地图搜索");
+            var lowerMap = atlases.GetLocator(second.MapId!);
+            tracker.AcceptAbsolute(lowerHud, lowerMap, second.Observation!, 400);
+            using var moved = Hud(lower, new(region.X + 3, region.Y + 2, region.Width, region.Height));
+            var tracked = tracker.Locate(moved, lowerMap, false, false, 480);
+            Check(tracked != null && tracker.UsedTemporalMatch &&
+                  Math.Abs(tracked.Location.Position.X - 303) < 4 && Math.Abs(tracked.Location.Position.Y - 262) < 4,
+                "新楼层确认后恢复连续位移跟踪");
+
+            using var ambiguous = new MapAtlasSet(directory.FullName, [maps[0], maps[0] with { Id = "Teyvat/test-identical" }]);
+            var uncertain = ambiguous.Search(upperHud, false, false, maps[0].Id);
+            Check(uncertain.Ambiguous && uncertain.Observation == null && uncertain.Candidates.Count == 2,
+                "相同纹理的楼层保持未定位");
+        }
+        finally { directory.Delete(recursive: true); }
+        return checks;
+    }
+
+    private static bool IsPosition(MapSearchResult result, double x, double y)
+        => result.Observation?.Location.Position is { } position && Math.Abs(position.X - x) < 4 && Math.Abs(position.Y - y) < 4;
+
+    private static Mat Terrain(int seed)
+    {
+        var atlas = new Mat(550, 600, MatType.CV_8UC3, new Scalar(90, 110, 70));
+        var random = new Random(seed);
+        for (var i = 0; i < 750; i++)
+        {
+            var center = new Point(random.Next(atlas.Width), random.Next(atlas.Height));
+            Cv2.Circle(atlas, center, random.Next(2, 13),
+                new Scalar(random.Next(255), random.Next(255), random.Next(255)), random.Next(1, 3));
+        }
+        return atlas;
+    }
+
+    private static Mat Hud(Mat terrain, Rect region)
+    {
+        using var patch = new Mat(terrain, region);
+        var hud = patch.Clone();
+        Cv2.FillPoly(hud, [new Point[] { new(120, 108), new(129, 131), new(120, 125), new(111, 131) }],
+            new Scalar(255, 220, 20));
+        return hud;
+    }
+}

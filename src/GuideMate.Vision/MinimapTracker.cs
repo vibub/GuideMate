@@ -31,7 +31,8 @@ public sealed class MinimapTracker : IDisposable
     public MapTrackingDiagnostics Diagnostics { get; private set; } = new(0, 0, 0, 0, 0, null);
 
     /// <summary>采集从整帧切换为已锁定选区时，保留绝对参考并换算裁切后的像素尺度。</summary>
-    public MinimapObservation? LocateCropped(Mat frame, MapLocator locator, long timestamp, bool fixedPlayerCenter = false)
+    public MinimapObservation? LocateCropped(Mat frame, MapLocator locator, long timestamp, bool fixedPlayerCenter = false,
+        bool allowGlobalSearch = true)
     {
         if (_reference is { } previous)
         {
@@ -46,10 +47,11 @@ public sealed class MinimapTracker : IDisposable
             });
             _frameSize = frame.Size();
         }
-        return Locate(frame, locator, false, false, timestamp, fixedPlayerCenter);
+        return Locate(frame, locator, false, false, timestamp, fixedPlayerCenter, allowGlobalSearch);
     }
 
-    public MinimapObservation? Locate(Mat frame, MapLocator locator, bool automatic, bool gameHud, long timestamp, bool fixedPlayerCenter = false)
+    public MinimapObservation? Locate(Mat frame, MapLocator locator, bool automatic, bool gameHud, long timestamp,
+        bool fixedPlayerCenter = false, bool allowGlobalSearch = true)
     {
         UsedTemporalMatch = false;
         MatchState = "searching";
@@ -58,29 +60,45 @@ public sealed class MinimapTracker : IDisposable
         MapMatchDiagnostics local = default, global = default;
         var temporalMs = 0d;
         var referenceAge = _reference == null ? (long?)null : timestamp - _referenceTime;
-        var result = LocateCore(frame, locator, automatic, gameHud, timestamp, fixedPlayerCenter, ref local, ref global, ref temporalMs);
+        var result = LocateCore(frame, locator, automatic, gameHud, timestamp, fixedPlayerCenter, allowGlobalSearch,
+            ref local, ref global, ref temporalMs);
         Diagnostics = new(temporalMs, local.MatchMs, global.MatchMs, local.LockWaitMs, global.LockWaitMs, referenceAge);
-        if (result != null)
-        {
-            using var crop = new Mat(frame, result.Region);
-            var location = result.Location;
-            var arrow = _arrowRegion == result.Region ? _currentArrow
-                : ArrowDetector.DetectNear(crop, location.PlayerPixel ?? new(location.Width / 2d, location.Height / 2d));
-            if (arrow?.PixelCenter != null) _lastObservedPlayerAt = timestamp;
-            result = result with { Location = location with
-            {
-                PlayerHeading = arrow == null ? null : VisualDirectionTrack.Normalize(arrow.Angle + Math.Atan2(location.B, location.A) * 180 / Math.PI),
-                HeadingConfidence = arrow?.Score ?? 0
-            } };
-        }
+        if (result != null) result = WithHeading(frame, result, timestamp);
         TrackingConfidence = result == null ? 0 : UsedTemporalMatch ? _motionConfidence : result.Location.Confidence;
         // 有效的四块地形也可能低于 .7；置信度只影响调度，不能把成功定位当作扩区失败。
         _failedFrames = result == null ? _failedFrames + 1 : 0;
         return result;
     }
 
+    /// <summary>以跨地图搜索已确认的绝对位置初始化后续邻域与地形跟踪。</summary>
+    public MinimapObservation AcceptAbsolute(Mat frame, MapLocator locator, MinimapObservation observation, long timestamp)
+    {
+        Reset();
+        _frameSize = frame.Size();
+        _lastAttempt = timestamp;
+        _lastObservedPlayerAt = timestamp;
+        _arrowRegion = null; _currentArrow = null;
+        UsedTemporalMatch = false;
+        TrackingConfidence = observation.Location.Confidence;
+        return WithHeading(frame, Remember(frame, locator, observation, timestamp), timestamp);
+    }
+
+    private MinimapObservation WithHeading(Mat frame, MinimapObservation observation, long timestamp)
+    {
+        using var crop = new Mat(frame, observation.Region);
+        var location = observation.Location;
+        var arrow = _arrowRegion == observation.Region ? _currentArrow
+            : ArrowDetector.DetectNear(crop, location.PlayerPixel ?? new(location.Width / 2d, location.Height / 2d));
+        if (arrow?.PixelCenter != null) _lastObservedPlayerAt = timestamp;
+        return observation with { Location = location with
+        {
+            PlayerHeading = arrow == null ? null : VisualDirectionTrack.Normalize(arrow.Angle + Math.Atan2(location.B, location.A) * 180 / Math.PI),
+            HeadingConfidence = arrow?.Score ?? 0
+        } };
+    }
+
     private MinimapObservation? LocateCore(Mat frame, MapLocator locator, bool automatic, bool gameHud, long timestamp,
-        bool fixedPlayerCenter, ref MapMatchDiagnostics local, ref MapMatchDiagnostics global, ref double temporalMs)
+        bool fixedPlayerCenter, bool allowGlobalSearch, ref MapMatchDiagnostics local, ref MapMatchDiagnostics global, ref double temporalMs)
     {
         if (_frameSize != default && frame.Size() != _frameSize) Reset();
         _frameSize = frame.Size();
@@ -126,7 +144,7 @@ public sealed class MinimapTracker : IDisposable
                     else if (tracked == null) MatchState = "local_search_throttled";
                     // 已有本帧有效位移时及时返回；全图索引的等待不能拖住新位置。
                     // 绝对参考超过 2.5 秒后不再生成 tracked，仍须重新绝对定位。
-                    if (fix == null && tracked == null && timestamp - _lastAttempt >= 300)
+                    if (allowGlobalSearch && fix == null && tracked == null && timestamp - _lastAttempt >= 300)
                     {
                         _lastAttempt = timestamp;
                         fix = locator.Locate(crop, out global, playerPixel: currentAnchor);
@@ -140,6 +158,8 @@ public sealed class MinimapTracker : IDisposable
             if (timestamp - _referenceTime < ReferenceLifetimeMs) return null;
             _reference = null; _gray?.Dispose(); _gray = null; _icons?.Dispose(); _icons = null;
         }
+        // 多地图跟踪失锁时由调用者统一复核场景，避免旧底图单独给出跳变位置。
+        if (!allowGlobalSearch) return null;
         if (timestamp - _lastAttempt < 300) { MatchState = "search_throttled"; return null; }
         _lastAttempt = timestamp;
         _currentArrow = null;

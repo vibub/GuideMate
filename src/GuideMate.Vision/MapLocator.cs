@@ -8,11 +8,10 @@ namespace GuideMate.Vision;
 /// <summary>单次定位耗时；匹配计算与原生索引锁等待分别记录。</summary>
 public readonly record struct MapMatchDiagnostics(double MatchMs, double LockWaitMs);
 
-/// <summary>地表北向地图定位。仅使用图像；不读取游戏内存。</summary>
+/// <summary>北向地图定位。仅使用图像；不读取游戏内存。</summary>
 public sealed class MapLocator : IDisposable
 {
     private readonly object _matchGate = new();
-    private readonly SIFT _features;
     private readonly Mat _descriptors;
     private readonly KeyPoint[] _points;
     private readonly Size _size;
@@ -20,15 +19,25 @@ public sealed class MapLocator : IDisposable
     private readonly bool _isNeighborhood;
 
     private sealed record RecoverySeed(MapLocation Location, HashSet<Point2f> AtlasPoints, int Count);
+    internal readonly record struct GeometricMatch(MapLocation Location, int Inliers);
 
     /// <summary>兼容上游 28 字节关键点记录和 PNG 编码 SIFT 描述子；解析器独立实现。</summary>
-    public MapLocator(string featureDirectory)
+    public MapLocator(string featureDirectory) : this(featureDirectory, BuiltInMapAssets.SurfaceMap)
     {
-        var keypointPath = Path.Combine(featureDirectory, BuiltInMapAssets.KeypointsFile);
+    }
+
+    public MapLocator(string cacheDirectory, MapAsset resource)
+        : this(Path.Combine(cacheDirectory, resource.KeypointsPath), Path.Combine(cacheDirectory, resource.DescriptorsPath),
+            new Size(resource.Width, resource.Height))
+    {
+    }
+
+    private MapLocator(string keypointPath, string descriptorsPath, Size atlasSize)
+    {
         var count = new FileInfo(keypointPath).Length / 28;
         if (count < 30 || count > 2_000_000 || new FileInfo(keypointPath).Length % 28 != 0)
             throw new InvalidDataException("地图关键点文件格式不正确。");
-        _size = new(22 * 2048, 19 * 2048);
+        _size = atlasSize;
         _points = new KeyPoint[(int)count];
         using (var reader = new BinaryReader(File.OpenRead(keypointPath)))
             for (var i = 0; i < _points.Length; i++)
@@ -40,14 +49,13 @@ public sealed class MapLocator : IDisposable
                     throw new InvalidDataException("地图关键点坐标超出当前资源范围。");
                 _points[i] = new(x, y, size, angle, response, octave, classId);
             }
-        _features = SIFT.Create(2000); _descriptors = new();
+        _descriptors = new();
         try
         {
-            using var encoded = Cv2.ImRead(Path.Combine(featureDirectory, BuiltInMapAssets.DescriptorsFile), ImreadModes.Grayscale);
+            using var encoded = ReadDescriptors(descriptorsPath);
             if (encoded.Rows != count || encoded.Cols != 128) throw new InvalidDataException("地图关键点与描述子数量不一致。");
             encoded.ConvertTo(_descriptors, MatType.CV_32FC1);
-            _indexedMatcher = new FlannBasedMatcher(new OpenCvSharp.Flann.KDTreeIndexParams(2), new OpenCvSharp.Flann.SearchParams(96));
-            _indexedMatcher.Add([_descriptors]); _indexedMatcher.Train();
+            _indexedMatcher = BuildIndex(_descriptors, 96);
         }
         catch { Dispose(); throw; }
     }
@@ -56,12 +64,13 @@ public sealed class MapLocator : IDisposable
     {
         if (atlas.Empty() || atlas.Width > 8192 || atlas.Height > 8192)
             throw new ArgumentException("底图应为非空且边长不超过 8192 像素的单个地表区域。");
-        _features = SIFT.Create(18000); _descriptors = new();
+        using var features = SIFT.Create(18000);
+        _descriptors = new();
         _size = atlas.Size();
         try
         {
             using var gray = Gray(atlas);
-            _features.DetectAndCompute(gray, null, out _points, _descriptors);
+            features.DetectAndCompute(gray, null, out _points, _descriptors);
             if (_points.Length < 30) throw new ArgumentException("底图缺少可识别的地形纹理。");
         }
         catch { Dispose(); throw; }
@@ -81,7 +90,7 @@ public sealed class MapLocator : IDisposable
     {
         _isNeighborhood = true;
         _size = source._size; _points = indices.Select(i => source._points[i]).ToArray();
-        _features = SIFT.Create(2000); _descriptors = new(indices.Length, 128, MatType.CV_32FC1);
+        _descriptors = new(indices.Length, 128, MatType.CV_32FC1);
         try
         {
             var sourceRows = source._descriptors.AsRows<float>(); var destinationRows = _descriptors.AsRows<float>();
@@ -89,8 +98,7 @@ public sealed class MapLocator : IDisposable
             {
                 sourceRows[indices[i]].CopyTo(destinationRows[i]);
             }
-            _indexedMatcher = new FlannBasedMatcher(new OpenCvSharp.Flann.KDTreeIndexParams(2), new OpenCvSharp.Flann.SearchParams(96));
-            _indexedMatcher.Add([_descriptors]); _indexedMatcher.Train();
+            _indexedMatcher = BuildIndex(_descriptors, 96);
         }
         catch { Dispose(); throw; }
     }
@@ -101,52 +109,90 @@ public sealed class MapLocator : IDisposable
     public MapLocation? Locate(Mat minimap, out MapMatchDiagnostics diagnostics,
         bool requirePlayerArrow = false, MapPoint? playerPixel = null)
     {
-        // 两路共享全图索引；SIFT/FLANN 原生实例不能同时查询。各路诊断由调用者持有，不共享末次计时。
-        var started = Stopwatch.GetTimestamp();
         diagnostics = default;
+        if (minimap.Empty() || minimap.Width < 96 || minimap.Height < 96) return null;
+        if (requirePlayerArrow)
+        {
+            var center = playerPixel ?? new MapPoint(minimap.Width / 2d, minimap.Height / 2d);
+            if (ArrowDetector.DetectNear(minimap, center)?.PixelCenter is not { } detected) return null;
+            playerPixel ??= detected;
+        }
+        var started = Stopwatch.GetTimestamp();
+        using var query = new Query(minimap, playerPixel);
+        var extractionTime = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        var result = Locate(query, out diagnostics);
+        diagnostics = diagnostics with { MatchMs = diagnostics.MatchMs + extractionTime };
+        return result?.Location;
+    }
+
+    internal GeometricMatch? Locate(Query query, out MapMatchDiagnostics diagnostics)
+    {
+        // 两路共享 FLANN 原生索引，查询描述子由各自帧任务持有。
+        var started = Stopwatch.GetTimestamp();
         var acquired = started;
-        using var raw = new Mat();
-        Mat? masked = null;
         try
         {
-            KeyPoint[] rawPoints, maskedPoints;
-            RecoverySeed? seed, maskedSeed;
+            RecoverySeed? seed;
             lock (_matchGate)
             {
                 acquired = Stopwatch.GetTimestamp();
-                if (minimap.Empty() || minimap.Width < 96 || minimap.Height < 96) return null;
-                if (requirePlayerArrow)
-                {
-                    var center = playerPixel ?? new MapPoint(minimap.Width / 2d, minimap.Height / 2d);
-                    if (ArrowDetector.DetectNear(minimap, center)?.PixelCenter is not { } detected) return null;
-                    playerPixel ??= detected;
-                }
-                using var gray = Gray(minimap);
-                rawPoints = Extract(gray, playerPixel, null, raw);
-                var result = Match(rawPoints, raw, gray.Size(), playerPixel, out seed);
-                if (result != null || minimap.Channels() != 3) return result;
-                using var icons = MapIconMask.Create(minimap);
-                var fraction = Cv2.CountNonZero(icons) / (double)minimap.Total();
-                if (fraction < .003) return null;
-                if (fraction >= .05) RemoveIconContrast(gray, icons);
-                masked = new Mat();
-                maskedPoints = Extract(gray, playerPixel, icons, masked);
-                result = Match(maskedPoints, masked, gray.Size(), playerPixel, out maskedSeed);
-                if (result != null || fraction < .05 || _isNeighborhood) return result;
+                var result = Match(query.RawPoints, query.Raw, query.Size, query.PlayerPixel, out seed);
+                if (result != null || !query.PrepareMasked()) return result;
+                result = Match(query.MaskedPoints, query.Masked, query.Size, query.PlayerPixel, out var maskedSeed);
+                if (result != null || !query.DenseIcons || _isNeighborhood) return result;
+                if (maskedSeed != null && (seed == null || maskedSeed.Count > seed.Count)) seed = maskedSeed;
             }
 
             // 全图只能提出一个邻域。复用同帧描述子，在共享索引锁外独立查询并验证新增地形点。
-            if (maskedSeed != null && (seed == null || maskedSeed.Count > seed.Count)) seed = maskedSeed;
             if (seed == null) return null;
             using var nearby = CreateLocal(seed.Location);
-            return nearby?.Match(rawPoints, raw, minimap.Size(), playerPixel, out _, seed)
-                ?? nearby?.Match(maskedPoints, masked, minimap.Size(), playerPixel, out _, seed);
+            return nearby?.Match(query.RawPoints, query.Raw, query.Size, query.PlayerPixel, out _, seed)
+                ?? nearby?.Match(query.MaskedPoints, query.Masked, query.Size, query.PlayerPixel, out _, seed);
         }
         finally
         {
-            masked?.Dispose();
             diagnostics = new(Stopwatch.GetElapsedTime(acquired).TotalMilliseconds,
                 Stopwatch.GetElapsedTime(started, acquired).TotalMilliseconds);
+        }
+    }
+
+    internal sealed class Query : IDisposable
+    {
+        private readonly Mat _image;
+        private readonly Mat _gray;
+        private readonly SIFT _sift = SIFT.Create(2000);
+        private bool _preparedMasked, _hasMask;
+        public readonly Mat Raw = new(), Masked = new();
+        public KeyPoint[] RawPoints { get; }
+        public KeyPoint[] MaskedPoints { get; private set; } = [];
+        public MapPoint? PlayerPixel { get; }
+        public Size Size => _gray.Size();
+        public bool DenseIcons { get; private set; }
+
+        public Query(Mat image, MapPoint? playerPixel)
+        {
+            _image = image; PlayerPixel = playerPixel; _gray = Gray(image);
+            try { RawPoints = Extract(_sift, _gray, playerPixel, null, Raw); }
+            catch { Dispose(); throw; }
+        }
+
+        public bool PrepareMasked()
+        {
+            if (_preparedMasked) return _hasMask;
+            _preparedMasked = true;
+            if (_image.Channels() != 3) return false;
+            using var icons = MapIconMask.Create(_image);
+            var fraction = Cv2.CountNonZero(icons) / (double)_image.Total();
+            if (fraction < .003) return false;
+            DenseIcons = fraction >= .05;
+            if (DenseIcons) RemoveIconContrast(_gray, icons);
+            MaskedPoints = Extract(_sift, _gray, PlayerPixel, icons, Masked);
+            return _hasMask = true;
+        }
+
+        public void Dispose()
+        {
+            _sift.Dispose(); _gray.Dispose(); Raw.Dispose(); Masked.Dispose();
         }
     }
 
@@ -172,7 +218,7 @@ public sealed class MapLocator : IDisposable
         surrounding.CopyTo(gray, icons);
     }
 
-    private KeyPoint[] Extract(Mat gray, MapPoint? playerPixel, Mat? icons, Mat descriptors)
+    private static KeyPoint[] Extract(SIFT sift, Mat gray, MapPoint? playerPixel, Mat? icons, Mat descriptors)
     {
         using var mask = new Mat(gray.Size(), MatType.CV_8UC1, Scalar.Black);
         var center = playerPixel is { } player ? new Point((int)player.X, (int)player.Y) : new Point(gray.Width / 2, gray.Height / 2);
@@ -180,11 +226,11 @@ public sealed class MapLocator : IDisposable
         Cv2.Circle(mask, center, (int)(radius * (icons == null ? .88 : .94)), Scalar.White, -1);
         Cv2.Circle(mask, center, (int)(radius * .17), Scalar.Black, -1);
         if (icons != null) mask.SetTo(Scalar.Black, icons);
-        _features.DetectAndCompute(gray, mask, out var points, descriptors);
+        sift.DetectAndCompute(gray, mask, out var points, descriptors);
         return points;
     }
 
-    private MapLocation? Match(KeyPoint[] points, Mat descriptors, Size size, MapPoint? playerPixel,
+    private GeometricMatch? Match(KeyPoint[] points, Mat descriptors, Size size, MapPoint? playerPixel,
         out RecoverySeed? proposal, RecoverySeed? verify = null)
     {
         proposal = null;
@@ -261,7 +307,8 @@ public sealed class MapLocator : IDisposable
             size.Width, size.Height, (double)accepted.Length / pairs.Length) { PlayerPixel = playerPixel };
         if (verify != null && !ConfirmsNeighborhood(verify, result, accepted)) return null;
         var position = result.Position;
-        return position.X >= 0 && position.Y >= 0 && position.X < _size.Width && position.Y < _size.Height ? result : null;
+        return position.X >= 0 && position.Y >= 0 && position.X < _size.Width && position.Y < _size.Height
+            ? new(result, accepted.Length) : null;
     }
 
     private static (int X, int Y) Cell(Point2f q, MapLocation map) =>
@@ -293,7 +340,7 @@ public sealed class MapLocator : IDisposable
         return additions.Length >= 4 && additions.Select(p => Cell(p.Q, map)).Distinct().Count() >= 2;
     }
 
-    private static Mat Gray(Mat image)
+    internal static Mat Gray(Mat image)
     {
         if (image.Channels() == 1) return image.Clone();
         var gray = new Mat();
@@ -301,5 +348,40 @@ public sealed class MapLocator : IDisposable
         return gray;
     }
 
-    public void Dispose() { _indexedMatcher?.Dispose(); _descriptors.Dispose(); _features.Dispose(); }
+    internal static Mat ReadDescriptors(string path) => Cv2.ImRead(path, ImreadModes.Grayscale);
+
+    internal static FlannBasedMatcher BuildIndex(Mat descriptors, int checks)
+    {
+        using var tree = new OpenCvSharp.Flann.KDTreeIndexParams(2);
+        using var search = new OpenCvSharp.Flann.SearchParams(checks);
+        var matcher = new FlannBasedMatcher(tree, search);
+        try
+        {
+            matcher.Add([descriptors]); matcher.Train(); return matcher;
+        }
+        catch { matcher.Dispose(); throw; }
+    }
+
+    internal void WriteSearchDescriptors(string path, int maximum)
+    {
+        // 网格轮选，让大地图边缘的局部纹理也能参与候选筛选。
+        var chosen = Enumerable.Range(0, _points.Length)
+            .GroupBy(i => ((int)_points[i].Pt.X / 128, (int)_points[i].Pt.Y / 128))
+            .SelectMany(group => group.OrderByDescending(i => _points[i].Response).Select((index, rank) => (index, rank)))
+            .OrderBy(x => x.rank).ThenByDescending(x => _points[x.index].Response)
+            .Take(maximum).Select(x => x.index).ToArray();
+        using var sample = new Mat(chosen.Length, 128, MatType.CV_32FC1);
+        var source = _descriptors.AsRows<float>(); var target = sample.AsRows<float>();
+        for (var i = 0; i < chosen.Length; i++) source[chosen[i]].CopyTo(target[i]);
+        WriteDescriptors(path, sample);
+    }
+
+    internal static void WriteDescriptors(string path, Mat descriptors)
+    {
+        using var encoded = new Mat();
+        descriptors.ConvertTo(encoded, MatType.CV_8UC1);
+        if (!Cv2.ImWrite(path, encoded)) throw new IOException("无法保存地图描述子：" + path);
+    }
+
+    public void Dispose() { _indexedMatcher?.Dispose(); _descriptors.Dispose(); }
 }

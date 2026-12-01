@@ -13,7 +13,7 @@ public static class MinimapDetector
 
     public static IReadOnlyList<MinimapCandidate> FindCandidates(Mat frame) => Candidates(frame, false).ToArray();
 
-    private static IEnumerable<MinimapCandidate> Candidates(Mat frame, bool gameHud)
+    internal static IEnumerable<MinimapCandidate> Candidates(Mat frame, bool gameHud)
     {
         if (frame.Empty()) yield break;
         var scale = Math.Min(1, 1280d / frame.Width);

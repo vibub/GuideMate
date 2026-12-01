@@ -1,3 +1,4 @@
+using System.IO;
 using System.Reflection;
 using GuideMate.App;
 using GuideMate.Core;
@@ -56,7 +57,18 @@ internal static class MapTrackingStateSpecs
             Check(Reason(completedAt, 1.6, 2) == null && Reason(completedAt, 1.601, 2) == "video_time_mismatch",
                 "视频进度容差随当前倍速变化且保留边界");
 
+            var firstFloor = location with { MapId = "layer:3110101" };
+            var secondFloor = location with { MapId = "layer:3110102" };
+            Set(guide, "Position", firstFloor); Set(game, "Position", secondFloor);
+            Check(Reason(completedAt) == "map_layer_mismatch", "两路相同像素坐标处于不同楼层时隐藏标记");
+            Set(game, "Position", firstFloor);
+            Check(Reason(completedAt) == null, "同楼层的两路有效坐标可以投影");
+
             var confirmation = Get<MapTrackConfirmation>(guide, "Confirmation");
+            Check(confirmation.Accept(firstFloor) == null && confirmation.Accept(secondFloor) == null
+                && confirmation.Accept(secondFloor) == secondFloor,
+                "不同楼层的相同坐标不能互相确认，新楼层须再次验证");
+            confirmation.Reset();
             Check(confirmation.Accept(location) == null && confirmation.Accept(location) == location,
                 "首次位置仍须连续两帧确认");
             var distant = location with { Tx = location.Tx + 500 };
@@ -142,6 +154,43 @@ internal static class MapTrackingStateSpecs
             var distantSearch = FullSearch(870);
             Check(distantSearch.LocalMatchMs > 0 && distantSearch.GlobalMatchMs > 0 && distantSearch.ReferenceAgeMs == null,
                 "同一来源传送到原邻域以外时在同一帧回退全图并取得新位置");
+
+            var sceneDirectory = Directory.CreateTempSubdirectory("GuideMate-scene-state-").FullName;
+            try
+            {
+                using var underground = new Cv.Mat();
+                Cv.Cv2.Flip(atlas, underground, Cv.FlipMode.Y);
+                Cv.Cv2.ImWrite(Path.Combine(sceneDirectory, "surface.png"), atlas);
+                Cv.Cv2.ImWrite(Path.Combine(sceneDirectory, "underground.png"), underground);
+                const string floorId = "Teyvat/LayeredMap_3110101";
+                var maps = MapAtlasSet.BuildAssets(sceneDirectory,
+                    [new("Teyvat", "提瓦特地表", 0, 0, null, null, "surface.png"),
+                     new(floorId, "荒海遗迹·地下一层", 0, 0, null, null, "underground.png")], default);
+                using var atlasSet = new MapAtlasSet(sceneDirectory, maps);
+                using var undergroundCrop = new Cv.Mat(underground, new Cv.Rect(36, 47, 240, 240));
+                using var undergroundHud = undergroundCrop.Clone();
+                Cv.Cv2.FillPoly(undergroundHud, [new Cv.Point[] { new(126, 108), new(135, 131), new(126, 125), new(117, 131) }],
+                    new Cv.Scalar(255, 220, 20));
+                var locateScene = windowType.GetMethod("LocateMapScene", methods)!;
+                (string State, string? Id) SceneSample(Cv.Mat frame, long time)
+                {
+                    var result = locateScene.Invoke(null, [guide, Get<int>(guide, "Revision"), frame, atlasSet, false, false, false, time])!;
+                    return ((string)locateScene.ReturnType.GetProperty("MatchState")!.GetValue(result)!,
+                        (observation.GetValue(result) as MinimapObservation)?.Location.MapId);
+                }
+                reset.Invoke(null, [guide]);
+                var seek = Environment.TickCount64;
+                Check(SceneSample(firstHud, seek) == ("map_confirmation_pending", null)
+                    && SceneSample(firstHud, seek + 80) == ("map_search_throttled", null)
+                    && SceneSample(firstHud, seek + 320) == ("map_confirmed", "Teyvat"),
+                    "暂停在同一攻略帧时可再次绝对匹配，节流样本保留待确认地图");
+                var firstUnderground = Environment.TickCount64 + 640;
+                Check(SceneSample(undergroundHud, firstUnderground) == ("map_confirmation_pending", null)
+                    && SceneSample(undergroundHud, firstUnderground + 80) == ("map_search_throttled", null)
+                    && SceneSample(undergroundHud, firstUnderground + 320) == ("map_confirmed", floorId),
+                    "地下画面首次匹配和节流期间没有旧地表结果，第二次绝对匹配才切层");
+            }
+            finally { Directory.Delete(sceneDirectory, recursive: true); }
             Console.WriteLine($"PASS {checks} synthetic map state checks; no desktop windows, live game or user profile used");
         }
         finally
