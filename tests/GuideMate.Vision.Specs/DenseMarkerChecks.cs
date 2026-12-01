@@ -133,6 +133,19 @@ internal static class DenseMarkerChecks
         Check(PositionError(visibleAgain, 429, 291) < 3 && visibleAgain?.Location.PlayerHeading != null,
             "超过时限后重新看到箭头，位置和方向恢复");
 
+        // 独立绘制带蓝边的箭头，模拟原神雪地画面中箭身自己的描边。
+        using (var blueEdgeArrow = new Mat(200, 200, MatType.CV_8UC3, new Scalar(164, 132, 79)))
+        {
+            Cv2.FillPoly(blueEdgeArrow, [new Point[] { new(87, 84), new(85, 85), new(87, 102),
+                new(89, 106), new(90, 113), new(92, 116), new(99, 109), new(105, 109),
+                new(106, 103), new(109, 103), new(115, 97), new(110, 93), new(103, 92) }], new Scalar(244, 156, 4));
+            Cv2.FillPoly(blueEdgeArrow, [new Point[] { new(86, 85), new(91, 114), new(98, 108),
+                new(105, 109), new(106, 102), new(114, 96) }], new Scalar(255, 205, 0));
+            var arrow = ArrowDetector.DetectNear(blueEdgeArrow, new(100, 100));
+            Check(arrow is { Score: >= .65 } && AngleError(arrow.Angle, 320) < 8,
+                "完整蓝边箭头仍可识别西北方向");
+        }
+
         // 原图与低分辨率视频使用同样的标记布局，只有玩家箭头改变角度。
         foreach (var videoQuality in new[] { false, true })
         {

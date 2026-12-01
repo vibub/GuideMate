@@ -141,7 +141,17 @@ public static class ArrowDetector
             Cv2.DrawContours(component, [contour], 0, Scalar.White, -1);
             Cv2.BitwiseAnd(component, blue, component);
             var blueArea = Cv2.CountNonZero(component);
-            if (blueArea >= area * .045 && blueArea <= area * .85) return true;
+            if (blueArea > area * .85 || blueArea < area * .045) continue;
+
+            // 玩家箭头自身也有一圈深蓝描边。只有蓝色像素明显伸出青色轮廓，
+            // 才把它视为与箭身相连的独立图标。
+            using var cyan = new Mat();
+            var padding = Math.Max(2, (int)Math.Ceiling(Math.Min(b.Width, b.Height) * .05));
+            using var kernel = Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(2 * padding + 1, 2 * padding + 1));
+            Cv2.InRange(hsv, new Scalar(80, 145, 190), new Scalar(97, 255, 255), cyan);
+            Cv2.Dilate(cyan, cyan, kernel);
+            Cv2.Subtract(component, cyan, component);
+            if (Cv2.CountNonZero(component) >= area * .018) return true;
         }
         return false;
     }
