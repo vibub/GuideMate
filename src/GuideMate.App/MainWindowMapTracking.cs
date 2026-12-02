@@ -8,6 +8,8 @@ public sealed partial class MainWindow
 {
     private const int GuideMapFreshnessMs = 1000;
     private const int GameMapFreshnessMs = 500;
+    private const int MapFullSearchDelayMs = 900;
+    private const int MapConfirmationCropTimeoutMs = 1800;
     private sealed class MapLane
     {
         public readonly MinimapTracker Tracker = new();
@@ -182,13 +184,28 @@ public sealed partial class MainWindow
         return true;
     }
 
+    private static bool ResetMapSearchIfStalled(MapLane lane, long timestamp, bool scenePending, bool automaticCrop)
+    {
+        // 多次互不相容的候选不能无限续期旧裁切。整帧和手动选区继续等待正常确认。
+        if (scenePending && !automaticCrop)
+        {
+            lane.FailureSince = 0;
+            return false;
+        }
+
+        if (lane.FailureSince == 0) lane.FailureSince = timestamp;
+        var timeout = scenePending ? MapConfirmationCropTimeoutMs : MapFullSearchDelayMs;
+        if (timestamp - lane.FailureSince < timeout) return false;
+        ResetMapSearch(lane);
+        return true;
+    }
+
     private MapLocation? AcceptMapFrame(MapLane lane, MinimapObservation? observation, Cv.Size size,
         ArrowRegion? capturedRegion, bool automatic, long timestamp, bool guide, bool widenSearch = false,
         bool sceneConfirmed = false, bool scenePending = false)
     {
         if (observation == null)
         {
-            if (lane.FailureSince == 0) lane.FailureSince = timestamp;
             // 游戏无新位置时不冻结屏幕圆点；攻略短暂丢帧允许游戏继续投影最近的世界坐标。
             if (!guide || _mapAtlasSet != null || timestamp - lane.Stamp > 400) lane.Position = null;
             if (_mapAtlasSet != null)
@@ -196,11 +213,10 @@ public sealed partial class MainWindow
                 lane.Confirmation.Reset(); lane.Heading.Reset();
                 lane.LastFrameId = null; lane.LastFrameLocated = false;
             }
-            if (scenePending) { lane.FailureSince = 0; return null; }
-            if (ExpandMapSearch(lane, capturedRegion, automatic, widenSearch, timestamp)) return null;
-            if (timestamp - lane.FailureSince >= 900)
+            if (!scenePending && ExpandMapSearch(lane, capturedRegion, automatic, widenSearch, timestamp)) return null;
+            if (ResetMapSearchIfStalled(lane, timestamp, scenePending, automatic && capturedRegion != null))
             {
-                ResetMapSearch(lane); HideMapMarker(guide ? "guide_full_search" : "game_full_search");
+                HideMapMarker(guide ? "guide_full_search" : "game_full_search");
                 _mapStatus.Text = guide ? "攻略地图丢失，重新搜索完整画面…" : "游戏地图丢失，重新搜索完整窗口…";
             }
             return null;

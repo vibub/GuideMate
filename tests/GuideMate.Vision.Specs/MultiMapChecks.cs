@@ -53,7 +53,27 @@ internal static class MultiMapChecks
                 Check(atlases.Search(decoy, false, false, null).Candidates.Count == 0, "首个裁切没有可投票的地图候选");
             var laterRegion = atlases.Search(desktop, true, false, null);
             Check(laterRegion.MapId == maps[1].Id && IsPosition(laterRegion, 300, 260),
-                "后续裁切重新投票并定位到正确楼层");
+                "候选裁切独立投票并定位到正确楼层");
+            using var movedGuide = new Mat(660, 960, MatType.CV_8UC3, Scalar.Black);
+            using var movedRegion = new Mat(movedGuide, new Rect(520, 240, 240, 240));
+            lowerHud.CopyTo(movedRegion);
+            Cv2.Circle(movedGuide, new(640, 360), 118, Scalar.White, 2);
+            var offHud = atlases.Search(movedGuide, true, false, null);
+            Check(offHud.MapId == maps[1].Id && IsPosition(offHud, 300, 260),
+                "攻略优先尝试HUD位置后仍可定位移到画面中央的小地图");
+            using var fadedTerrain = new Mat(lower, new Rect(120, 80, 320, 320));
+            using var faded = new Mat();
+            fadedTerrain.ConvertTo(faded, MatType.CV_8UC3, .20, 100);
+            Cv2.FillPoly(faded, [new Point[] { new(160, 148), new(169, 171), new(160, 165), new(151, 171) }],
+                new Scalar(255, 220, 20));
+            var recovered = atlases.Search(faded, false, false, null);
+            Check(recovered.UsedContrastRetry && recovered.MapId == maps[1].Id && IsPosition(recovered, 280, 240),
+                "低对比度地形增强后仍按原坐标确认地图，使用相同几何门槛");
+            faded.SetTo(new Scalar(113, 113, 113));
+            Cv2.FillPoly(faded, [new Point[] { new(160, 148), new(169, 171), new(160, 165), new(151, 171) }],
+                new Scalar(255, 220, 20));
+            var flat = atlases.Search(faded, false, false, null);
+            Check(flat.UsedContrastRetry && flat.Observation == null, "只有箭头和平坦背景时增强后仍拒绝定位");
             Check(second.Candidates.Contains(maps[0].Id), "找回位置时重新复核原楼层");
             var blackFrame = atlases.Search(blank, false, false, second.MapId);
             Check(blackFrame.Observation == null && blackFrame.FailureStage == "arrow" && !blackFrame.UsedEnlargement,
@@ -99,9 +119,17 @@ internal static class MultiMapChecks
                 "新楼层确认后恢复连续位移跟踪");
 
             using var ambiguous = new MapAtlasSet(directory.FullName, [maps[0], maps[0] with { Id = "Teyvat/test-identical" }]);
-            var uncertain = ambiguous.Search(upperHud, false, false, maps[0].Id);
-            Check(uncertain.Ambiguous && uncertain.Observation == null && uncertain.Candidates.Count == 2,
-                "相同纹理的楼层保持未定位");
+            var conflicts = new MapSearchResult[2];
+            Parallel.Invoke(
+                () => conflicts[0] = ambiguous.Search(upperHud, false, false, maps[0].Id),
+                () => conflicts[1] = ambiguous.Search(upperHud, false, false, maps[0].Id));
+            Check(conflicts.All(uncertain => uncertain.Ambiguous && uncertain.Observation == null
+                && uncertain.Candidates.Count == 2), "同步双路比对时相同纹理的楼层保持未定位");
+            var deadlineChecks = 0;
+            var incomplete = ambiguous.Search(upperHud, false, false, maps[0].Id,
+                () => Interlocked.Increment(ref deadlineChecks) >= 7);
+            Check(incomplete.Observation == null && incomplete.FailureStage == "expired",
+                "并行比对中途过期不能发布已完成候选的部分结果");
             Cv2.Resize(upperHud, smallHud, new(90, 90), interpolation: InterpolationFlags.Area);
             var smallConflict = ambiguous.Search(smallHud, false, false, maps[0].Id);
             Check(smallConflict.UsedEnlargement && smallConflict.Ambiguous && smallConflict.Observation == null,

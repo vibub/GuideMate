@@ -280,6 +280,43 @@ internal static class MapTrackingStateSpecs
                 Check(SceneSample(blank, referenceExpiry - 40) == ("map_local_retry_pending", null)
                     && SceneSample(farHud, referenceExpiry + 40) == ("map_confirmation_pending", null),
                     "绝对参考在两帧之间过期时，恢复仍须重新绝对定位");
+
+                var retryFullFrame = windowType.GetMethod("ResetMapSearchIfStalled", methods)!;
+                bool ResetIfStalled(object lane, long timestamp, bool pending, bool automaticCrop) =>
+                    (bool)retryFullFrame.Invoke(null, [lane, timestamp, pending, automaticCrop])!;
+
+                reset.Invoke(null, [guide]);
+                var alternatingStart = Math.Max(referenceExpiry + 500, Environment.TickCount64 + 4000);
+                var currentCrop = new ArrowRegion(.1, .1, .4, .4);
+                Set(guide, "CaptureRegion", currentCrop);
+                var cropRevision = Get<int>(guide, "Revision");
+                var stayedPending = true;
+                for (var i = 0; i < 6; i++)
+                {
+                    var sampleTime = alternatingStart + i * 300;
+                    stayedPending &= SceneSample(i % 2 == 0 ? firstHud : undergroundHud, sampleTime)
+                        == ("map_confirmation_pending", null);
+                    stayedPending &= !ResetIfStalled(guide, sampleTime, true, true);
+                }
+                Check(stayedPending && Get<ArrowRegion?>(guide, "CaptureRegion") == currentCrop
+                    && !ResetIfStalled(guide, alternatingStart + 1799, true, true),
+                    "交替出现的楼层候选在自动裁切宽限内保持隐藏，仍待两次相容匹配");
+                Check(SceneSample(firstHud, alternatingStart + 1800) == ("map_confirmation_pending", null)
+                    && ResetIfStalled(guide, alternatingStart + 1800, true, true)
+                    && Get<ArrowRegion?>(guide, "CaptureRegion") == null && Get<int>(guide, "Revision") == cropRevision + 1,
+                    "互不相容的候选不能无限续期，自动裁切在1800毫秒后返回完整画面");
+                Check(SceneSample(firstHud, alternatingStart + 2100) == ("map_confirmation_pending", null)
+                    && SceneSample(firstHud, alternatingStart + 2200) == ("map_confirmed", "Teyvat"),
+                    "返回完整画面时废弃旧裁切候选，仍用两次定位确认");
+
+                reset.Invoke(null, [game]);
+                Check(!ResetIfStalled(game, 1000, true, false) && !ResetIfStalled(game, 2900, true, false)
+                    && !ResetIfStalled(game, 3000, false, false),
+                    "完整画面或手动选区的待确认状态不触发裁切回退，之后的未命中重新计时");
+                reset.Invoke(null, [game]);
+                Check(!ResetIfStalled(game, 1000, false, true) && !ResetIfStalled(game, 1899, false, true)
+                    && ResetIfStalled(game, 1900, false, true),
+                    "常规未命中仍在900毫秒后回退");
             }
             finally { Directory.Delete(sceneDirectory, recursive: true); }
             Console.WriteLine($"PASS {checks} synthetic map state checks; no desktop windows, live game or user profile used");

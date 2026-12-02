@@ -258,7 +258,7 @@ public sealed class MapLocator : IDisposable
         public Size Size => _image.Size();
         public bool DenseIcons { get; private set; }
 
-        public Query(Mat image, MapPoint? playerPixel, int scale = 1)
+        public Query(Mat image, MapPoint? playerPixel, int scale = 1, bool enhanceContrast = false)
         {
             _image = image; PlayerPixel = playerPixel; _scale = scale;
             _scaledPlayer = playerPixel is { } player ? new MapPoint(player.X * scale, player.Y * scale) : null;
@@ -267,6 +267,11 @@ public sealed class MapLocator : IDisposable
             {
                 if (scale > 1) Cv2.Resize(_gray, _gray, new(image.Width * scale, image.Height * scale),
                     interpolation: InterpolationFlags.Linear);
+                if (enhanceContrast)
+                {
+                    using var contrast = Cv2.CreateCLAHE(2, new(8, 8));
+                    contrast.Apply(_gray, _gray);
+                }
                 RawPoints = NativePoints(Extract(_sift, _gray, _scaledPlayer, null, Raw));
             }
             catch { Dispose(); throw; }

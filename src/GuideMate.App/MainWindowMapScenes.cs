@@ -63,7 +63,8 @@ public sealed partial class MainWindow
             GlobalMatchMs = diagnostics.GlobalMatchMs + search.Diagnostics.MatchMs,
             GlobalLockWaitMs = diagnostics.GlobalLockWaitMs + search.Diagnostics.LockWaitMs,
             AbsoluteFailureStage = search.FailureStage,
-            UsedEnlargement = diagnostics.UsedEnlargement || search.UsedEnlargement
+            UsedEnlargement = diagnostics.UsedEnlargement || search.UsedEnlargement,
+            UsedContrastRetry = search.UsedContrastRetry
         };
         if (search.Observation is not { } absolute)
         {

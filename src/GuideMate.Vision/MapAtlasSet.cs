@@ -11,12 +11,15 @@ public sealed record MapSearchResult(MinimapObservation? Observation, string? Ma
 {
     public string? FailureStage { get; init; }
     public bool UsedEnlargement { get; init; }
+    public bool UsedContrastRetry { get; init; }
 }
 
 /// <summary>低成本描述子索引筛出候选地图，再由各底图独立验证几何位置。</summary>
 public sealed class MapAtlasSet : IDisposable
 {
     private const int CandidateLimit = 6;
+    private static readonly ParallelOptions GeometryWorkers = new()
+        { MaxDegreeOfParallelism = Environment.ProcessorCount >= 4 ? 2 : 1 };
     private const int QuerySampleLimit = 128;
     private const int LayerSampleLimit = 1024;
     private const int SceneSampleLimit = 4096;
@@ -140,26 +143,28 @@ public sealed class MapAtlasSet : IDisposable
         var started = Stopwatch.GetTimestamp();
         var lockWaitMs = 0d;
         var checkedMaps = new HashSet<string>(StringComparer.Ordinal);
-        var temporary = new Dictionary<string, MapLocator>(StringComparer.Ordinal);
+        var temporary = new ConcurrentDictionary<string, Lazy<MapLocator>>(StringComparer.Ordinal);
         var surface = BuiltInMapAssets.SurfaceMap.Id;
         var sawArrow = false;
         var sawRegion = false;
         var sawVotes = false;
         var enlarged = false;
+        var contrastRetry = false;
         MapSearchResult Result(string? failureStage, MinimapObservation? observation = null, string? id = null, bool ambiguous = false)
             => new(observation, id, [.. checkedMaps], ambiguous,
                 new(Stopwatch.GetElapsedTime(started).TotalMilliseconds - lockWaitMs, lockWaitMs))
             {
                 FailureStage = failureStage,
-                UsedEnlargement = enlarged
+                UsedEnlargement = enlarged,
+                UsedContrastRetry = contrastRetry
             };
 
-        MapSearchResult? SearchCandidate(MinimapCandidate candidate, int scale)
+        MapSearchResult? SearchCandidate(MinimapCandidate candidate, int scale, bool enhanceContrast = false)
         {
             if (shouldStop?.Invoke() == true) return Result("expired");
             sawRegion = true;
             using var crop = new Mat(frame, candidate.Region);
-            using var query = new MapLocator.Query(crop, candidate.Player, scale);
+            using var query = new MapLocator.Query(crop, candidate.Player, scale, enhanceContrast);
             var votes = new Dictionary<string, double>(StringComparer.Ordinal);
             Vote(query.Raw, votes, ref lockWaitMs);
             if (shouldStop?.Invoke() == true) return Result("expired");
@@ -170,22 +175,42 @@ public sealed class MapAtlasSet : IDisposable
             if (_resources.ContainsKey(surface)) selected.Insert(0, surface);
             if (activeMapId != null && _resources.ContainsKey(activeMapId)) selected.Insert(0, activeMapId);
 
-            // 临时候选只在本次搜索存在。已锁定地图及地表索引由会话复用。
-            var hits = new List<(string Id, MapLocator.GeometricMatch Match)>();
-            foreach (var id in selected.Distinct(StringComparer.Ordinal))
+            // 同一候选裁切的描述子只提取一次。不同地图的几何查询使用各自的索引，
+            // 全部完成后再比较同一批地图，超时不发布部分结果。
+            var ids = selected.Distinct(StringComparer.Ordinal).ToArray();
+            var comparisons = new (bool Searched, MapLocator.GeometricMatch? Match, double LockWaitMs)[ids.Length];
+            void Compare(int i)
             {
-                if (shouldStop?.Invoke() == true) return Result("expired");
-                checkedMaps.Add(id);
-                MapLocator locator;
-                if (id == surface || id == activeMapId) locator = GetLocator(id);
-                else if (_locators.TryGetValue(id, out var existing)) locator = existing.Value;
-                else if (!temporary.TryGetValue(id, out locator!))
-                    temporary.Add(id, locator = new MapLocator(_directory, _resources[id]));
+                if (shouldStop?.Invoke() == true) return;
+                var id = ids[i];
+                var locator = id == surface || id == activeMapId ? GetLocator(id)
+                    : _locators.TryGetValue(id, out var cached) ? cached.Value
+                    : temporary.GetOrAdd(id, candidate =>
+                        new Lazy<MapLocator>(() => new MapLocator(_directory, _resources[candidate]))).Value;
+                if (shouldStop?.Invoke() == true) return;
                 var match = locator.Locate(query, out var timing);
-                lockWaitMs += timing.LockWaitMs;
-                if (match is { } hit) hits.Add((id, hit));
+                comparisons[i] = (true, match, timing.LockWaitMs);
             }
-            if (shouldStop?.Invoke() == true) return Result("expired");
+
+            var parallel = ids.Length > 1 && GeometryWorkers.MaxDegreeOfParallelism > 1;
+            if (parallel) Parallel.For(0, ids.Length, GeometryWorkers, Compare);
+            else
+                for (var i = 0; i < ids.Length; i++) Compare(i);
+
+            var hits = new List<(string Id, MapLocator.GeometricMatch Match)>();
+            var compareLockWait = 0d;
+            for (var i = 0; i < ids.Length; i++)
+            {
+                var comparison = comparisons[i];
+                if (!comparison.Searched) continue;
+                checkedMaps.Add(ids[i]);
+                compareLockWait = parallel ? Math.Max(compareLockWait, comparison.LockWaitMs)
+                    : compareLockWait + comparison.LockWaitMs;
+                if (comparison.Match is { } hit) hits.Add((ids[i], hit));
+            }
+            lockWaitMs += compareLockWait;
+            if (comparisons.Any(comparison => !comparison.Searched) || shouldStop?.Invoke() == true)
+                return Result("expired");
             if (hits.Count == 0) return null;
             var ranked = hits.OrderByDescending(x => x.Match.Inliers).ToArray();
             var best = ranked[0];
@@ -200,14 +225,25 @@ public sealed class MapAtlasSet : IDisposable
         try
         {
             MinimapCandidate? small = null;
+            MinimapCandidate? lowContrast = null;
             foreach (var candidate in SearchRegions(frame, automaticRegion, gameHud, () => sawArrow = true))
             {
                 if (small == null && MapLocator.CanEnlarge(candidate.Region.Size)) small = candidate;
-                if (Math.Min(candidate.Region.Width, candidate.Region.Height) < 96) continue;
+                var side = Math.Min(candidate.Region.Width, candidate.Region.Height);
+                if (side >= 256 && lowContrast == null
+                    && (!automaticRegion || MinimapDetector.IsGameHudCandidate(candidate, frame.Width, frame.Height)))
+                    lowContrast = candidate;
+                if (side < 96) continue;
                 if (SearchCandidate(candidate, 1) is { } result) return result;
             }
 
             if (shouldStop?.Invoke() == true) return Result("expired");
+            if (lowContrast != null)
+            {
+                // 仅补查一个可信尺寸的裁切。增强后的特征仍需通过完整的底图竞争与位置验证。
+                contrastRetry = true;
+                if (SearchCandidate(lowContrast, 1, enhanceContrast: true) is { } result) return result;
+            }
             if (small == null && !sawRegion)
             {
                 if (automaticRegion) small = MinimapDetector.FindEnlargedCandidate(frame, gameHud);
@@ -224,7 +260,8 @@ public sealed class MapAtlasSet : IDisposable
         }
         finally
         {
-            foreach (var locator in temporary.Values) locator.Dispose();
+            foreach (var locator in temporary.Values)
+                if (locator.IsValueCreated) locator.Value.Dispose();
         }
     }
 
@@ -234,7 +271,11 @@ public sealed class MapAtlasSet : IDisposable
     {
         if (automaticRegion)
         {
-            foreach (var candidate in MinimapDetector.Candidates(frame, gameHud, playerFound).Take(4)) yield return candidate;
+            var regions = MinimapDetector.Candidates(frame, gameHud, playerFound).Take(4);
+            // 攻略可能移动小地图，保留同一批候选。常见 HUD 先验只影响比对顺序。
+            foreach (var candidate in gameHud ? regions : regions.OrderByDescending(
+                candidate => MinimapDetector.IsGameHudCandidate(candidate, frame.Width, frame.Height)))
+                yield return candidate;
         }
         else
         {

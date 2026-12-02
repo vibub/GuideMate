@@ -11,6 +11,7 @@ public sealed record MapTrackingDiagnostics(double TemporalMatchMs, double Local
     public string? LocalFailureState { get; init; }
     public string? AbsoluteFailureStage { get; init; }
     public bool UsedEnlargement { get; init; }
+    public bool UsedContrastRetry { get; init; }
 }
 
 /// <summary>复用已定位区域，以地形块相对绝对定位帧的位移更新坐标，避免逐帧全图搜索和累计漂移。</summary>
