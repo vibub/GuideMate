@@ -26,7 +26,7 @@ internal sealed class MapDebugLog
         Completion = Task.Run(() => WriteAsync(stream));
         Record("session_start", new { version = typeof(MainWindow).Assembly.GetName().Version?.ToString(),
             build = typeof(MainWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
-            maximumBytes = MaximumBytes, formatVersion = 2 });
+            maximumBytes = MaximumBytes, formatVersion = 3 });
     }
 
     public void Record(string kind, object? detail)

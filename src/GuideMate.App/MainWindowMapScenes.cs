@@ -6,6 +6,8 @@ namespace GuideMate.App;
 public sealed partial class MainWindow
 {
     private const int MapLocalRetryWindowMs = 200;
+    private const int MapSearchIntervalMs = 300;
+    private const int MapVerifyPendingIntervalMs = 100;
 
     private static MapFrameResult LocateMapScene(MapLane lane, int revision, Cv.Mat image, MapAtlasSet maps,
         bool automatic, bool cropped, bool gameHud, long timestamp)
@@ -47,16 +49,21 @@ public sealed partial class MainWindow
         var diagnostics = tracking?.Diagnostics ?? new MapTrackingDiagnostics(0, 0, 0, 0, 0, null);
         var widen = tracking?.WidenSearch == true;
         bool Expired() => Environment.TickCount64 - timestamp > 1200;
-        if (Expired() || lane.LastMapSearch is { } last && timestamp - last < 300)
+        var sinceSearch = lane.LastMapSearch is { } last ? timestamp - last : MapSearchIntervalMs;
+        var quickVerification = sinceSearch < MapSearchIntervalMs;
+        if (Expired() || quickVerification && (!lane.WorkerCanVerifyPendingMap || sinceSearch < MapVerifyPendingIntervalMs))
             return new(null, image.Size(), 0, widen, false, "map_search_throttled", diagnostics)
                 { ScenePending = lane.PendingMapLocation != null };
 
         lane.LastMapSearch = timestamp;
+        lane.WorkerCanVerifyPendingMap = false;
         var search = maps.Search(image, automatic && !cropped, gameHud, activeMap, Expired);
         diagnostics = diagnostics with
         {
             GlobalMatchMs = diagnostics.GlobalMatchMs + search.Diagnostics.MatchMs,
-            GlobalLockWaitMs = diagnostics.GlobalLockWaitMs + search.Diagnostics.LockWaitMs
+            GlobalLockWaitMs = diagnostics.GlobalLockWaitMs + search.Diagnostics.LockWaitMs,
+            AbsoluteFailureStage = search.FailureStage,
+            UsedEnlargement = diagnostics.UsedEnlargement || search.UsedEnlargement
         };
         if (search.Observation is not { } absolute)
         {
@@ -69,6 +76,8 @@ public sealed partial class MainWindow
         if (!MapTrackConfirmation.AreCompatible(lane.PendingMapLocation, identified))
         {
             lane.PendingMapLocation = identified;
+            // 一次提前复核仍须全图比较；候选反复变化时恢复通常的全图间隔。
+            lane.WorkerCanVerifyPendingMap = !quickVerification;
             return new(null, image.Size(), 0, false, false, "map_confirmation_pending", diagnostics)
                 { MapCandidates = search.Candidates, ScenePending = true };
         }

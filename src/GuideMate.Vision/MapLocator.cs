@@ -6,7 +6,11 @@ using OpenCvSharp.Features2D;
 namespace GuideMate.Vision;
 
 /// <summary>单次定位耗时；匹配计算与原生索引锁等待分别记录。</summary>
-public readonly record struct MapMatchDiagnostics(double MatchMs, double LockWaitMs);
+public readonly record struct MapMatchDiagnostics(double MatchMs, double LockWaitMs)
+{
+    internal string? FailureStage { get; init; }
+    internal bool UsedEnlargement { get; init; }
+}
 
 /// <summary>北向地图定位。仅使用图像；不读取游戏内存。</summary>
 public sealed class MapLocator : IDisposable
@@ -109,50 +113,133 @@ public sealed class MapLocator : IDisposable
     public MapLocation? Locate(Mat minimap, out MapMatchDiagnostics diagnostics,
         bool requirePlayerArrow = false, MapPoint? playerPixel = null)
     {
-        diagnostics = default;
-        if (minimap.Empty() || minimap.Width < 96 || minimap.Height < 96) return null;
+        return LocateCropped(minimap, null, this, out _, out diagnostics, requirePlayerArrow, playerPixel);
+    }
+
+    internal static bool CanEnlarge(Size size) => Math.Min(size.Width, size.Height) is >= 64 and <= 160
+        && Math.Max(size.Width, size.Height) <= 256;
+
+    internal static MapLocation? LocateCropped(Mat image, MapLocator? local, MapLocator? global,
+        out MapMatchDiagnostics localTiming, out MapMatchDiagnostics globalTiming, bool requirePlayerArrow = false,
+        MapPoint? playerPixel = null, bool retrySmall = false)
+    {
+        localTiming = globalTiming = default;
+        if (image.Empty() || local == null && global == null) return null;
+        var canEnlarge = retrySmall && CanEnlarge(image.Size());
+        var nativeSize = Math.Min(image.Width, image.Height) >= 96;
+        if (!nativeSize && !canEnlarge)
+        {
+            if (global != null) globalTiming = globalTiming with { FailureStage = "region" };
+            else localTiming = localTiming with { FailureStage = "region" };
+            return null;
+        }
         if (requirePlayerArrow)
         {
-            var center = playerPixel ?? new MapPoint(minimap.Width / 2d, minimap.Height / 2d);
-            if (ArrowDetector.DetectNear(minimap, center)?.PixelCenter is not { } detected) return null;
+            var center = playerPixel ?? new MapPoint(image.Width / 2d, image.Height / 2d);
+            if (DetectArrow(image, center, canEnlarge)?.PixelCenter is not { } detected)
+            {
+                if (global != null) globalTiming = globalTiming with { FailureStage = "arrow" };
+                else localTiming = localTiming with { FailureStage = "arrow" };
+                return null;
+            }
             playerPixel ??= detected;
         }
+
+        if (nativeSize)
+        {
+            var location = MatchCrop(image, playerPixel, local, global, out localTiming, out globalTiming, 1);
+            if (location != null || !canEnlarge) return location;
+        }
+        var enlarged = MatchCrop(image, playerPixel, local, global, out var enlargedLocal, out var enlargedGlobal, 2);
+        localTiming = Add(localTiming, enlargedLocal);
+        globalTiming = Add(globalTiming, enlargedGlobal);
+        return enlarged;
+    }
+
+    internal static ArrowDetection? DetectArrow(Mat image, MapPoint anchor, bool retrySmall)
+    {
+        var detected = ArrowDetector.DetectNear(image, anchor);
+        var side = Math.Min(image.Width, image.Height);
+        if (detected is { Score: >= .65 } || !retrySmall || side < 64 || Math.Max(image.Width, image.Height) > 256)
+            return detected;
+
+        // JPEG 在青色箭身与白色标点相接处可能丢掉轮廓。只复核同一小选区及其箭心附近。
+        using var enlarged = new Mat();
+        Cv2.Resize(image, enlarged, new(image.Width * 2, image.Height * 2), interpolation: InterpolationFlags.Cubic);
+        var arrow = ArrowDetector.DetectNear(enlarged, new(anchor.X * 2, anchor.Y * 2));
+        if (arrow is not { Score: >= .65, PixelCenter: { } large }) return detected;
+
+        var center = new MapPoint(large.X / 2, large.Y / 2);
+        static bool Near(MapPoint a, MapPoint b, double tolerance)
+        {
+            var dx = a.X - b.X;
+            var dy = a.Y - b.Y;
+            return dx * dx + dy * dy <= tolerance * tolerance;
+        }
+        if (!Near(anchor, center, 3)) return detected;
+        if (detected?.PixelCenter is { } nativeCenter
+            && (!Near(nativeCenter, center, side * .035) || Math.Abs((arrow.Angle - detected.Angle + 540) % 360 - 180) > 25))
+            return detected;
+
+        // 箭心越偏离已知位置，越需要所有原始颜色阈值独立证实轮廓。
+        var requiredVotes = Near(anchor, center, 1.2) ? 2 : 3;
+        return ArrowDetector.HasNativeRearNotch(image, center, arrow.Angle, requiredVotes)
+            ? arrow with { PixelCenter = center } : detected;
+    }
+
+    private static MapLocation? MatchCrop(Mat image, MapPoint? player, MapLocator? local, MapLocator? global,
+        out MapMatchDiagnostics localTiming, out MapMatchDiagnostics globalTiming, int scale)
+    {
         var started = Stopwatch.GetTimestamp();
-        using var query = new Query(minimap, playerPixel);
-        var extractionTime = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-        var result = Locate(query, out diagnostics);
-        diagnostics = diagnostics with { MatchMs = diagnostics.MatchMs + extractionTime };
+        using var query = new Query(image, player, scale);
+        var extractionMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        localTiming = globalTiming = default;
+        if (local != null)
+        {
+            var hit = local.Locate(query, out localTiming);
+            localTiming = localTiming with { MatchMs = localTiming.MatchMs + extractionMs, UsedEnlargement = scale > 1 };
+            if (hit is { } found) return found.Location;
+        }
+        if (global == null) return null;
+        var result = global.Locate(query, out globalTiming);
+        globalTiming = globalTiming with
+        {
+            MatchMs = globalTiming.MatchMs + (local == null ? extractionMs : 0),
+            UsedEnlargement = scale > 1
+        };
         return result?.Location;
     }
 
+    internal static MapMatchDiagnostics Add(MapMatchDiagnostics first, MapMatchDiagnostics second) =>
+        new(first.MatchMs + second.MatchMs, first.LockWaitMs + second.LockWaitMs)
+        {
+            FailureStage = second.FailureStage ?? first.FailureStage,
+            UsedEnlargement = first.UsedEnlargement || second.UsedEnlargement
+        };
+
     internal GeometricMatch? Locate(Query query, out MapMatchDiagnostics diagnostics)
     {
-        // 两路共享 FLANN 原生索引，查询描述子由各自帧任务持有。
         var started = Stopwatch.GetTimestamp();
-        var acquired = started;
+        double lockWaitMs = 0;
         try
         {
-            RecoverySeed? seed;
-            lock (_matchGate)
-            {
-                acquired = Stopwatch.GetTimestamp();
-                var result = Match(query.RawPoints, query.Raw, query.Size, query.PlayerPixel, out seed);
-                if (result != null || !query.PrepareMasked()) return result;
-                result = Match(query.MaskedPoints, query.Masked, query.Size, query.PlayerPixel, out var maskedSeed);
-                if (result != null || !query.DenseIcons || _isNeighborhood) return result;
-                if (maskedSeed != null && (seed == null || maskedSeed.Count > seed.Count)) seed = maskedSeed;
-            }
+            var result = Match(query.RawPoints, query.Raw, query.Size, query.PlayerPixel, out var seed, ref lockWaitMs);
+            if (result != null || !query.PrepareMasked()) return result;
 
-            // 全图只能提出一个邻域。复用同帧描述子，在共享索引锁外独立查询并验证新增地形点。
+            result = Match(query.MaskedPoints, query.Masked, query.Size, query.PlayerPixel, out var maskedSeed, ref lockWaitMs);
+            if (result != null || !query.DenseIcons || _isNeighborhood) return result;
+            if (maskedSeed != null && (seed == null || maskedSeed.Count > seed.Count)) seed = maskedSeed;
+
+            // 共享索引只提供候选描述子。额外证据由独立邻域确认。
             if (seed == null) return null;
             using var nearby = CreateLocal(seed.Location);
-            return nearby?.Match(query.RawPoints, query.Raw, query.Size, query.PlayerPixel, out _, seed)
-                ?? nearby?.Match(query.MaskedPoints, query.Masked, query.Size, query.PlayerPixel, out _, seed);
+            if (nearby == null) return null;
+            return nearby.Match(query.RawPoints, query.Raw, query.Size, query.PlayerPixel, out _, ref lockWaitMs, seed)
+                ?? nearby.Match(query.MaskedPoints, query.Masked, query.Size, query.PlayerPixel, out _, ref lockWaitMs, seed);
         }
         finally
         {
-            diagnostics = new(Stopwatch.GetElapsedTime(acquired).TotalMilliseconds,
-                Stopwatch.GetElapsedTime(started, acquired).TotalMilliseconds);
+            diagnostics = new(Stopwatch.GetElapsedTime(started).TotalMilliseconds - lockWaitMs, lockWaitMs);
         }
     }
 
@@ -160,19 +247,28 @@ public sealed class MapLocator : IDisposable
     {
         private readonly Mat _image;
         private readonly Mat _gray;
+        private readonly int _scale;
+        private readonly MapPoint? _scaledPlayer;
         private readonly SIFT _sift = SIFT.Create(2000);
         private bool _preparedMasked, _hasMask;
         public readonly Mat Raw = new(), Masked = new();
         public KeyPoint[] RawPoints { get; }
         public KeyPoint[] MaskedPoints { get; private set; } = [];
         public MapPoint? PlayerPixel { get; }
-        public Size Size => _gray.Size();
+        public Size Size => _image.Size();
         public bool DenseIcons { get; private set; }
 
-        public Query(Mat image, MapPoint? playerPixel)
+        public Query(Mat image, MapPoint? playerPixel, int scale = 1)
         {
-            _image = image; PlayerPixel = playerPixel; _gray = Gray(image);
-            try { RawPoints = Extract(_sift, _gray, playerPixel, null, Raw); }
+            _image = image; PlayerPixel = playerPixel; _scale = scale;
+            _scaledPlayer = playerPixel is { } player ? new MapPoint(player.X * scale, player.Y * scale) : null;
+            _gray = Gray(image);
+            try
+            {
+                if (scale > 1) Cv2.Resize(_gray, _gray, new(image.Width * scale, image.Height * scale),
+                    interpolation: InterpolationFlags.Linear);
+                RawPoints = NativePoints(Extract(_sift, _gray, _scaledPlayer, null, Raw));
+            }
             catch { Dispose(); throw; }
         }
 
@@ -185,9 +281,21 @@ public sealed class MapLocator : IDisposable
             var fraction = Cv2.CountNonZero(icons) / (double)_image.Total();
             if (fraction < .003) return false;
             DenseIcons = fraction >= .05;
+            if (_scale > 1) Cv2.Resize(icons, icons, _gray.Size(), interpolation: InterpolationFlags.Nearest);
             if (DenseIcons) RemoveIconContrast(_gray, icons);
-            MaskedPoints = Extract(_sift, _gray, PlayerPixel, icons, Masked);
+            MaskedPoints = NativePoints(Extract(_sift, _gray, _scaledPlayer, icons, Masked));
             return _hasMask = true;
+        }
+
+        private KeyPoint[] NativePoints(KeyPoint[] points)
+        {
+            if (_scale == 1) return points;
+            for (var i = 0; i < points.Length; i++)
+            {
+                var p = points[i];
+                points[i] = new(p.Pt.X / _scale, p.Pt.Y / _scale, p.Size / _scale, p.Angle, p.Response, p.Octave, p.ClassId);
+            }
+            return points;
         }
 
         public void Dispose()
@@ -231,14 +339,27 @@ public sealed class MapLocator : IDisposable
     }
 
     private GeometricMatch? Match(KeyPoint[] points, Mat descriptors, Size size, MapPoint? playerPixel,
-        out RecoverySeed? proposal, RecoverySeed? verify = null)
+        out RecoverySeed? proposal, ref double lockWaitMs, RecoverySeed? verify = null)
     {
         proposal = null;
         if (points.Length < 12 || descriptors.Empty()) return null;
         var radius = Math.Min(size.Width, size.Height) / 2;
-        using var matcher = _indexedMatcher == null ? new BFMatcher(NormTypes.L2) : null;
-        var matches = (_indexedMatcher?.KnnMatch(descriptors, 2) ?? matcher!.KnnMatch(descriptors, _descriptors, 2))
-            .Where(m => m.Length == 2 && m[0].Distance < .7 * m[1].Distance)
+        DMatch[][] neighbors;
+        if (_indexedMatcher == null)
+        {
+            using var matcher = new BFMatcher(NormTypes.L2);
+            neighbors = matcher.KnnMatch(descriptors, _descriptors, 2);
+        }
+        else
+        {
+            var waiting = Stopwatch.GetTimestamp();
+            lock (_matchGate)
+            {
+                lockWaitMs += Stopwatch.GetElapsedTime(waiting).TotalMilliseconds;
+                neighbors = _indexedMatcher.KnnMatch(descriptors, 2);
+            }
+        }
+        var matches = neighbors.Where(m => m.Length == 2 && m[0].Distance < .7 * m[1].Distance)
             .Select(m => m[0]).OrderBy(m => m.Distance).DistinctBy(m => m.TrainIdx)
             .GroupBy(m => ((int)(points[m.QueryIdx].Pt.X * 4 / size.Width), (int)(points[m.QueryIdx].Pt.Y * 4 / size.Height)))
             .SelectMany(group => group.Take(12)).ToArray();
@@ -246,7 +367,10 @@ public sealed class MapLocator : IDisposable
         var pairs = matches.Select(m => (Q: points[m.QueryIdx].Pt, T: _points[m.TrainIdx].Pt)).ToArray();
 
         // 两点求相似变换，以小地图像素误差做一致性检查，避免单应变换过度拟合。
-        MapLocation? best = null; int[] bestInliers = [];
+        MapLocation? best = null;
+        var bestInliers = new int[pairs.Length];
+        var inliers = new int[pairs.Length];
+        var bestCount = 0;
         var random = new Random(431);
         for (var attempt = 0; attempt < 400; attempt++)
         {
@@ -258,17 +382,26 @@ public sealed class MapLocator : IDisposable
             var a = (dx * tx + dy * ty) / norm; var b = (dx * ty - dy * tx) / norm;
             var scale = Math.Sqrt(a * a + b * b);
             if (scale < .2 || scale > 12 || Math.Abs(Math.Atan2(b, a)) > Math.PI / 15) continue;
-            var candidate = new MapLocation(a, b, pairs[i].T.X - a * pairs[i].Q.X + b * pairs[i].Q.Y,
-                pairs[i].T.Y - b * pairs[i].Q.X - a * pairs[i].Q.Y, size.Width, size.Height, 0);
-            var inliers = Enumerable.Range(0, pairs.Length).Where(k =>
+            double shiftX = pairs[i].T.X - a * pairs[i].Q.X + b * pairs[i].Q.Y;
+            double shiftY = pairs[i].T.Y - b * pairs[i].Q.X - a * pairs[i].Q.Y;
+            var squaredScale = (double)a * a + (double)b * b;
+            var count = 0;
+            for (var k = 0; k < pairs.Length; k++)
             {
-                var p = candidate.ToMinimap(new(pairs[k].T.X, pairs[k].T.Y));
-                return Math.Pow(p.X - pairs[k].Q.X, 2) + Math.Pow(p.Y - pairs[k].Q.Y, 2) <= 9;
-            }).ToArray();
-            if (inliers.Length > bestInliers.Length) { best = candidate; bestInliers = inliers; }
+                var x = pairs[k].T.X - shiftX;
+                var y = pairs[k].T.Y - shiftY;
+                var errorX = (a * x + b * y) / squaredScale - pairs[k].Q.X;
+                var errorY = (a * y - b * x) / squaredScale - pairs[k].Q.Y;
+                if (errorX * errorX + errorY * errorY <= 9) inliers[count++] = k;
+            }
+            if (count <= bestCount) continue;
+            best = new(a, b, shiftX, shiftY, size.Width, size.Height, 0);
+            bestCount = count;
+            (inliers, bestInliers) = (bestInliers, inliers);
+            if (bestCount == pairs.Length) break;
         }
-        if (best == null || bestInliers.Length < 8 || bestInliers.Length < pairs.Length * .55) return null;
-        var accepted = bestInliers.Select(i => pairs[i]).ToArray();
+        if (best == null || bestCount < 8 || bestCount < pairs.Length * .55) return null;
+        var accepted = bestInliers.Take(bestCount).Select(i => pairs[i]).ToArray();
         var spanX = accepted.Max(p => p.Q.X) - accepted.Min(p => p.Q.X);
         var spanY = accepted.Max(p => p.Q.Y) - accepted.Min(p => p.Q.Y);
         var wide = spanX >= radius * .7 && spanY >= radius * .7;

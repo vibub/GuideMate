@@ -4,16 +4,20 @@ using OpenCvSharp;
 namespace GuideMate.Vision;
 
 /// <summary>在密集标点之间采样地形边缘，直接估计相对绝对参考帧的平移。</summary>
-internal static class MaskedTerrainMotion
+internal sealed class MaskedTerrainMotion(Mat reference, Mat referenceIcons)
 {
-    public static (MapPoint Shift, double Confidence)? Find(Mat reference, Mat current, Mat referenceIcons, Mat currentIcons)
-    {
-        // 老路径通常已能处理零星标点，避免在无标点、低纹理画面上反复搜索。
-        if (Math.Max(Cv2.CountNonZero(referenceIcons), Cv2.CountNonZero(currentIcons)) < reference.Total() * .015)
-            return null;
+    private readonly int _referenceIconCount = Cv2.CountNonZero(referenceIcons);
+    private Search? _coarse, _fine;
 
-        var coarse = new Search(reference, current, referenceIcons, currentIcons, 128);
+    public (MapPoint Shift, double Confidence)? Find(Mat current, Mat currentIcons, MapPoint? narrowShift)
+    {
+        var denseIcons = Math.Max(_referenceIconCount, Cv2.CountNonZero(currentIcons)) >= reference.Total() * .015;
+        // 无密集标点时，只有多个地形块已指向同一位移、但分布偏向一侧，才做边缘复核。
+        if (!denseIcons && narrowShift == null) return null;
+
+        var coarse = _coarse ??= new Search(reference, referenceIcons, 128);
         if (!coarse.HasTexture) return null;
+        coarse.SetCurrent(current, currentIcons);
         const int radius = 16;
         var scores = new double[2 * radius + 1, 2 * radius + 1];
         double peak = -1;
@@ -31,8 +35,9 @@ internal static class MaskedTerrainMotion
             if ((Math.Abs(x - bx) > 2 || Math.Abs(y - by) > 2) && scores[y + radius, x + radius] >= peak - .07)
                 return null;
 
-        var fine = new Search(reference, current, referenceIcons, currentIcons, 256);
+        var fine = _fine ??= new Search(reference, referenceIcons, 256);
         if (!fine.HasTexture) return null;
+        fine.SetCurrent(current, currentIcons);
         double best = -1;
         int dx = 0, dy = 0;
         for (var y = Math.Max(-32, 2 * by - 2); y <= Math.Min(32, 2 * by + 2); y++)
@@ -42,6 +47,8 @@ internal static class MaskedTerrainMotion
             if (score > best) { best = score; dx = x; dy = y; }
         }
         if (best < .68 || Math.Abs(dx) == 32 || Math.Abs(dy) == 32 || !fine.HasAreaSupport(dx, dy)) return null;
+        if (!denseIcons && narrowShift is { } patch
+            && (Math.Abs(dx - patch.X) > 2.5 || Math.Abs(dy - patch.Y) > 2.5)) return null;
         static double Refine(double left, double mid, double right)
         {
             var curve = left - 2 * mid + right;
@@ -60,11 +67,12 @@ internal static class MaskedTerrainMotion
         private readonly int[] _samples;
         private const sbyte Masked = -128;
 
-        public Search(Mat reference, Mat current, Mat referenceIcons, Mat currentIcons, int side)
+        public Search(Mat reference, Mat referenceIcons, int side)
         {
             _side = side;
-            _reference = Gradients(reference, referenceIcons, side);
-            _current = Gradients(current, currentIcons, side);
+            _reference = new Gradient[side * side];
+            _current = new Gradient[side * side];
+            Gradients(reference, referenceIcons, _reference, side);
             var samples = new List<int>();
             var margin = side / 8;
             var step = side == 128 ? 2 : 3;
@@ -79,14 +87,15 @@ internal static class MaskedTerrainMotion
 
         public bool HasTexture => _samples.Length >= 48;
 
-        private static Gradient[] Gradients(Mat terrain, Mat icons, int side)
+        public void SetCurrent(Mat terrain, Mat icons) => Gradients(terrain, icons, _current, _side);
+
+        private static void Gradients(Mat terrain, Mat icons, Gradient[] result, int side)
         {
             using var gray = new Mat(); using var mask = new Mat();
             Cv2.Resize(terrain, gray, new(side, side), interpolation: InterpolationFlags.Area);
             // 面积缩小时只要有一个被遮挡像素就排除，不让图标颜色混入低分辨率地形。
             Cv2.Resize(icons, mask, gray.Size(), interpolation: InterpolationFlags.Area);
             var pixels = gray.AsSpan<byte>(); var excluded = mask.AsSpan<byte>();
-            var result = new Gradient[side * side];
             Array.Fill(result, new Gradient(Masked, 0));
             var inner = side * .16; var outer = side * .42;
             for (var y = 1; y < side - 1; y++)
@@ -102,7 +111,6 @@ internal static class MaskedTerrainMotion
                 var scale = 100 / Math.Sqrt(magnitude);
                 result[i] = new((sbyte)Math.Round(gx * scale), (sbyte)Math.Round(gy * scale));
             }
-            return result;
         }
 
         // 对两帧共同可见区域比较梯度方向。平坦的当前像素计零，拒绝只剩少量巧合边缘的位移。

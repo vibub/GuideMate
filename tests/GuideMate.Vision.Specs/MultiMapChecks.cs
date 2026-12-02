@@ -55,7 +55,31 @@ internal static class MultiMapChecks
             Check(laterRegion.MapId == maps[1].Id && IsPosition(laterRegion, 300, 260),
                 "后续裁切重新投票并定位到正确楼层");
             Check(second.Candidates.Contains(maps[0].Id), "找回位置时重新复核原楼层");
-            Check(atlases.Search(blank, false, false, second.MapId).Observation == null, "黑帧无新定位");
+            var blackFrame = atlases.Search(blank, false, false, second.MapId);
+            Check(blackFrame.Observation == null && blackFrame.FailureStage == "arrow" && !blackFrame.UsedEnlargement,
+                "黑帧报告找不到箭头且不产生位置");
+            using var smallHud = new Mat();
+            Cv2.Resize(lowerHud, smallHud, new(90, 90), interpolation: InterpolationFlags.Area);
+            var small = atlases.Search(smallHud, false, false, first.MapId);
+            Check(small.UsedEnlargement && small.MapId == maps[1].Id && IsPosition(small, 300, 260)
+                && small.Observation!.Location.Width == smallHud.Width
+                && small.Observation.Location.Height == smallHud.Height
+                && small.Observation.Location.PlayerPixel is { X: > 42 and < 48, Y: > 42 and < 48 },
+                "小地图一次放大后独立找到正确楼层，投影仍用原尺寸与箭心");
+            using var smallTracker = new MinimapTracker();
+            var smallLocator = atlases.GetLocator(small.MapId!);
+            smallTracker.AcceptAbsolute(smallHud, smallLocator, small.Observation!, 0);
+            using var shiftedHud = Hud(lower, new(region.X + 6, region.Y + 2, region.Width, region.Height));
+            using var smallShift = new Mat();
+            Cv2.Resize(shiftedHud, smallShift, new(90, 90), interpolation: InterpolationFlags.Area);
+            var smallTracked = smallTracker.LocateCropped(smallShift, smallLocator, 80, allowGlobalSearch: false);
+            Check(smallTracker.UsedTemporalMatch && smallTracked?.Location.Position is { } shiftedPosition
+                && Math.Abs(shiftedPosition.X - 306) < 4 && Math.Abs(shiftedPosition.Y - 262) < 4,
+                "放大取得的绝对参考仍能以原尺寸继续跟随小地图移动");
+            using var tinyBlank = new Mat(90, 90, MatType.CV_8UC3, Scalar.Black);
+            var tinyMiss = atlases.Search(tinyBlank, false, false, second.MapId);
+            Check(tinyMiss.Observation == null && tinyMiss.FailureStage == "arrow",
+                "小尺寸黑帧通过低清路径仍不能定位");
             Check(atlases.Search(lowerHud, false, false, second.MapId, () => true).Observation == null, "超时搜索不返回部分候选的定位");
 
             using var tracker = new MinimapTracker();
@@ -78,6 +102,10 @@ internal static class MultiMapChecks
             var uncertain = ambiguous.Search(upperHud, false, false, maps[0].Id);
             Check(uncertain.Ambiguous && uncertain.Observation == null && uncertain.Candidates.Count == 2,
                 "相同纹理的楼层保持未定位");
+            Cv2.Resize(upperHud, smallHud, new(90, 90), interpolation: InterpolationFlags.Area);
+            var smallConflict = ambiguous.Search(smallHud, false, false, maps[0].Id);
+            Check(smallConflict.UsedEnlargement && smallConflict.Ambiguous && smallConflict.Observation == null,
+                "放大识别继续拒绝纹理相同的楼层冲突");
         }
         finally { directory.Delete(recursive: true); }
         return checks;

@@ -30,7 +30,7 @@ public sealed partial class MainWindow
                 _mapDebugVisible = _mapMarker?.IsVisible == true;
                 _mapDebugStatus.Text = "正在记录，不含截图或账号资料。";
                 TraceMap("debug_enabled", new { running = _mapRunning, automatic = _settings.AutoDetectMinimaps,
-                    guideIntervalMs = _guideMapTimer.Interval.TotalMilliseconds, gameIntervalMs = _mapTimer.Interval.TotalMilliseconds,
+                    guideIntervalMs = _guideMap.GuideInterval, gameIntervalMs = GameMapIntervalMs,
                     guideFreshnessMs = GuideMapFreshnessMs, gameFreshnessMs = GameMapFreshnessMs });
                 TraceMapDisplay(_mapDebugVisible == true ? (_guideMap.Position?.PlayerHeading == null ? "dot" : "arrow") : "hidden:debug_started");
             }
@@ -137,17 +137,20 @@ public sealed partial class MainWindow
         _mapMarker?.Hide(); TraceMapDisplay("hidden:" + reason);
     }
 
-    private void TraceMapSample(string lane, long started, long captured, MapFrameResult? result,
-        string capture, bool cropped, bool expanded, long? captureStarted = null)
+    private void TraceMapSample(string lane, long? sampleGap, MapSampleTiming timing, MapFrameResult? result,
+        string capture, bool cropped, bool expanded, bool applied = false, long? delivered = null)
     {
         if (_mapDebug == null) return;
         var position = result?.Observation?.Location;
-        var finished = Environment.TickCount64;
-        TraceMap("sample", new { lane, capture, cropped, expanded,
-            captureMs = captured - started, captureQueueMs = captureStarted - started,
-            imageAgeMs = captureStarted is { } imageTime ? finished - imageTime : (long?)null,
-            recognitionMs = finished - captured, timings = result?.Diagnostics,
-            totalMs = finished - started, found = position != null,
+        var arrival = delivered ?? Environment.TickCount64;
+        TraceMap("sample", new { lane, capture, cropped, expanded, applied, sampleGapMs = sampleGap,
+            captureMs = timing.Captured - timing.Started, captureQueueMs = timing.CaptureStarted - timing.Started,
+            imageAgeMs = arrival - timing.CaptureStarted,
+            workerQueueMs = timing.WorkerStarted - timing.WorkerQueued,
+            decodeMs = lane == "guide" ? timing.VisionStarted - timing.WorkerStarted : null,
+            visionMs = timing.WorkerFinished - timing.VisionStarted, uiDeliveryMs = arrival - timing.WorkerFinished,
+            recognitionMs = arrival - timing.Captured, timings = result?.Diagnostics,
+            totalMs = arrival - timing.Started, found = position != null,
             matchState = result?.MatchState, temporal = result?.Temporal, confidence = result?.Confidence,
             map = position?.MapId, mapCandidates = result?.MapCandidates, sceneConfirmed = result?.SceneConfirmed,
             widen = result?.WidenSearch, rawHeading = position?.PlayerHeading, headingConfidence = position?.HeadingConfidence,

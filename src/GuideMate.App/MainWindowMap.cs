@@ -9,7 +9,8 @@ public sealed partial class MainWindow
 {
     private readonly Expander _mapSettings = new() { Header = "地图设置", Margin = new(2, 12, 2, 0) };
     private readonly TextBlock _mapStatus = Ui.Text("地图跟随未启动", 12, Ui.Muted);
-    private readonly DispatcherTimer _mapTimer = new() { Interval = TimeSpan.FromMilliseconds(80) };
+    private const int GameMapIntervalMs = 80;
+    private readonly DispatcherTimer _mapTimer = new() { Interval = TimeSpan.FromMilliseconds(GameMapIntervalMs) };
     private readonly DispatcherTimer _guideMapTimer = new() { Interval = TimeSpan.FromMilliseconds(160) };
     private readonly DispatcherTimer _mapVisibilityTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private readonly List<Button> _mapTrackingButtons = new();
@@ -64,8 +65,8 @@ public sealed partial class MainWindow
         panel.Children.Add(Ui.Command("\uE8B7", "打开日志目录", OpenMapDebugDirectory));
         _mapDebugStatus.Margin = new(2, 6, 2, 0);
         panel.Children.Add(_mapDebugStatus);
-        _mapTimer.Tick += async (_, _) => await SampleGameMapAsync();
-        _guideMapTimer.Tick += async (_, _) => await SampleGuideMapAsync();
+        _mapTimer.Tick += async (_, _) => await PollMapLaneAsync(_mapTimer, guide: false);
+        _guideMapTimer.Tick += async (_, _) => await PollMapLaneAsync(_guideMapTimer, guide: true);
         _mapVisibilityTimer.Tick += (_, _) => RenderMapPosition();
         Closed += (_, _) =>
         {
@@ -75,6 +76,29 @@ public sealed partial class MainWindow
         };
         return panel;
     }
+
+    private async Task PollMapLaneAsync(DispatcherTimer timer, bool guide)
+    {
+        timer.Stop();
+        var generation = _mapGeneration;
+        var started = Environment.TickCount64;
+        try
+        {
+            if (guide) await SampleGuideMapAsync(started);
+            else await SampleGameMapAsync(started);
+        }
+        finally
+        {
+            if (_mapRunning && _mapGeneration == generation)
+            {
+                var interval = guide ? _guideMap.GuideInterval : GameMapIntervalMs;
+                timer.Interval = TimeSpan.FromMilliseconds(MapSampleDelayMs(interval, Environment.TickCount64 - started));
+                timer.Start();
+            }
+        }
+    }
+
+    private static int MapSampleDelayMs(int targetInterval, long elapsed) => (int)Math.Max(1, targetInterval - elapsed);
 
     private Button BuildMapTrackingButton()
     {
@@ -224,7 +248,8 @@ public sealed partial class MainWindow
             _mapSingleName = selected?.Name ?? Path.GetFileName(profile.AtlasPath);
             _mapMarker ??= new MapMarkerWindow();
             _mapMediaKey = _mediaKey; _mapVideoGeneration = _onlineGeneration;
-            _guideMapTimer.Interval = TimeSpan.FromMilliseconds(160);
+            _mapTimer.Interval = TimeSpan.FromMilliseconds(GameMapIntervalMs);
+            _guideMapTimer.Interval = TimeSpan.FromMilliseconds(_guideMap.GuideInterval);
             _mapRunning = true; _mapTimer.Start(); _guideMapTimer.Start(); _mapVisibilityTimer.Start();
             TraceMap("tracking_start", new { automatic = _settings.AutoDetectMinimaps,
                 mapMode = _mapAtlasSet != null ? "automatic" : selected?.Id ?? "custom" });

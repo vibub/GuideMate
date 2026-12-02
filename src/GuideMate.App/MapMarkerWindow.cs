@@ -16,7 +16,8 @@ internal sealed class MapMarkerWindow : Window
     private long _lastDraw;
     private double _drawX, _drawY;
     private System.Drawing.Rectangle _drawBounds;
-    private bool _wasOutside;
+    private uint _drawDpi;
+    private bool _geometryApplied, _wasOutside;
     public MapMarkerWindow()
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
@@ -41,8 +42,11 @@ internal sealed class MapMarkerWindow : Window
     public void Update(System.Drawing.Rectangle bounds, MapLocation game, MapPoint target)
     {
         var p = game.ToMinimap(target);
-        var dpi = GetDpiForWindow(_handle) / 96d;
-        var w = bounds.Width / dpi; var h = bounds.Height / dpi;
+        var dpi = GetDpiForWindow(_handle);
+        var visible = IsVisible;
+        var sameGeometry = visible && _geometryApplied && bounds == _drawBounds && dpi == _drawDpi;
+        var scale = dpi / 96d;
+        var w = bounds.Width / scale; var h = bounds.Height / scale;
         var x = p.X / game.Width * w; var y = p.Y / game.Height * h;
         var anchor = game.PlayerPixel ?? new MapPoint(game.Width / 2d, game.Height / 2d);
         var cx = anchor.X / game.Width * w; var cy = anchor.Y / game.Height * h;
@@ -52,7 +56,7 @@ internal sealed class MapMarkerWindow : Window
         if (outside) { x = cx + dx / length * radius; y = cy + dy / length * radius; }
         var now = Environment.TickCount64;
         var delta = now - _lastDraw;
-        if (IsVisible && bounds == _drawBounds && outside == _wasOutside && delta is > 0 and < 200
+        if (sameGeometry && outside == _wasOutside && delta is > 0 and < 200
             && Math.Sqrt(Math.Pow(x - _drawX, 2) + Math.Pow(y - _drawY, 2)) < 12)
         {
             var blend = 1 - Math.Exp(-delta / 35d);
@@ -63,16 +67,19 @@ internal sealed class MapMarkerWindow : Window
         if (_heading is { } heading)
         {
             var turn = _drawHeading is { } old ? (heading - old + 540) % 360 - 180 : 360;
-            if (IsVisible && bounds == _drawBounds && delta is > 0 and < 200 && Math.Abs(turn) < 18)
+            if (sameGeometry && delta is > 0 and < 200 && Math.Abs(turn) < 18)
                 heading = VisualDirectionTrack.Normalize(_drawHeading!.Value + turn * (1 - Math.Exp(-delta / 35d)));
             _rotation.Angle = heading; _drawHeading = heading;
         }
         else _drawHeading = null;
-        _lastDraw = now; _drawBounds = bounds; _drawX = x; _drawY = y; _wasOutside = outside;
+        _lastDraw = now; _drawBounds = bounds; _drawDpi = dpi; _drawX = x; _drawY = y; _wasOutside = outside;
         Canvas.SetLeft(marker, _heading == null ? x - 5 : x); Canvas.SetTop(marker, _heading == null ? y - 5 : y);
-        Width = w; Height = h;
-        if (!IsVisible) Show();
-        SetWindowPos(_handle, -1, bounds.X, bounds.Y, bounds.Width, bounds.Height, 0x0010);
+        if (!sameGeometry)
+        {
+            Width = w; Height = h;
+            if (!visible) Show();
+            _geometryApplied = SetWindowPos(_handle, -1, bounds.X, bounds.Y, bounds.Width, bounds.Height, 0x0010);
+        }
     }
 
     [DllImport("user32.dll")] private static extern nint GetWindowLongPtr(nint hwnd, int index);

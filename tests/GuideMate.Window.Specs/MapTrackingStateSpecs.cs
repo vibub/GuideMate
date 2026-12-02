@@ -36,6 +36,44 @@ internal static class MapTrackingStateSpecs
         {
             // 任务排队不计入截图图龄；本测试不创建窗口、用户资料或真实游戏进程。
             const long scheduledAt = 100, capturedAt = 300, completedAt = 650;
+            var nextSample = windowType.GetMethod("MapSampleDelayMs", methods)!;
+            int Delay(int interval, long cost) => (int)nextSample.Invoke(null, [interval, cost])!;
+            Check(Delay(80, 30) == 50 && Delay(400, 20) == 380,
+                "游戏和暂停攻略按已用时间扣除下一次采样等待");
+            Check(Delay(80, 81) == 1 && Delay(80, 190) == 1,
+                "识别超出采样间隔时直接采最新帧，不等完整下一拍");
+
+            var currentGuideSource = windowType.GetMethod("IsCurrentGuideMapSource", methods)!;
+            bool IsCurrentGuide(string state, int generation, bool seeking, string? captured) =>
+                (bool)currentGuideSource.Invoke(null, ["episode-one", state, 8, generation, seeking, captured])!;
+            Check(IsCurrentGuide("episode-one", 8, false, "episode-one"),
+                "同一攻略来源可以应用当前帧");
+            Check(!IsCurrentGuide("episode-one", 8, false, "episode-two"),
+                "网页已换源但应用尚未收到状态时，拒绝以新截图更新旧攻略");
+            Check(!IsCurrentGuide("episode-two", 8, false, "episode-one")
+                && !IsCurrentGuide("episode-one", 9, false, "episode-one")
+                && !IsCurrentGuide("episode-one", 8, true, "episode-one"),
+                "媒体、跳转代次或拖动状态改变后丢弃旧任务");
+
+            using var preview = new Cv.Mat(80, 100, Cv.MatType.CV_8UC3, Cv.Scalar.Black);
+            Cv.Cv2.Rectangle(preview, new Cv.Rect(30, 20, 40, 30), new Cv.Scalar(10, 20, 30), -1);
+            Cv.Cv2.ImEncode(".png", preview, out var previewBytes);
+            var frameType = windowType.GetNestedType("OnlineFrameCapture", BindingFlags.NonPublic)!;
+            var geometryType = windowType.GetNestedType("OnlinePreviewGeometry", BindingFlags.NonPublic)!;
+            var previewFrame = Activator.CreateInstance(frameType, [80, 60, 0d, "episode-one", "preview", null, false, capturedAt])!;
+            frameType.GetProperty("PreviewData")!.SetValue(previewFrame, new ReadOnlyMemory<byte>(previewBytes));
+            frameType.GetProperty("PreviewGeometry")!.SetValue(previewFrame,
+                Activator.CreateInstance(geometryType, [10d, 5d, 80d, 60d, 100d, 80d]));
+            var decode = windowType.GetMethod("DecodeOnlinePreview", methods)!;
+            var selection = new ArrowRegion(.25, .25, .5, .5);
+            using var mapPixels = (Cv.Mat)decode.Invoke(null, [previewFrame, selection, true, 0])!;
+            var mapPixel = mapPixels.At<Cv.Vec3b>(0, 0);
+            Check(mapPixels.Width == 40 && mapPixels.Height == 30
+                && mapPixel.Item0 == 10 && mapPixel.Item1 == 20 && mapPixel.Item2 == 30,
+                "跨域攻略截图直接裁切得到原尺寸BGR像素，原大图释放后仍可读");
+            using var arrowPixels = (Cv.Mat)decode.Invoke(null, [previewFrame, selection, false, 0])!;
+            Check(arrowPixels.Width == 160 && arrowPixels.Height == 160,
+                "旧方向识别仍使用160像素的预览裁切");
             Located(guide, capturedAt); Located(game, capturedAt);
             Check(completedAt - scheduledAt > 500 && Reason(completedAt) == null,
                 "排队后取得的新截图按实际采集时间计算图龄，350毫秒有效而非任务年龄550毫秒过期");
@@ -189,13 +227,23 @@ internal static class MapTrackingStateSpecs
                 var seek = Environment.TickCount64;
                 Check(SceneSample(firstHud, seek) == ("map_confirmation_pending", null)
                     && SceneSample(firstHud, seek + 80) == ("map_search_throttled", null)
-                    && SceneSample(firstHud, seek + 320) == ("map_confirmed", "Teyvat"),
-                    "暂停在同一攻略帧时可再次绝对匹配，节流样本保留待确认地图");
+                    && SceneSample(firstHud, seek + 100) == ("map_confirmed", "Teyvat"),
+                    "第一次找到候选后允许100毫秒复核，确认前保持隐藏");
+                reset.Invoke(null, [guide]);
+                Check(SceneSample(firstHud, seek + 240) == ("map_confirmation_pending", null)
+                    && SceneSample(undergroundHud, seek + 340) == ("map_confirmation_pending", null)
+                    && SceneSample(undergroundHud, seek + 440) == ("map_search_throttled", null)
+                    && SceneSample(undergroundHud, seek + 640) == ("map_confirmed", floorId),
+                    "提前复核发现不同楼层后恢复300毫秒搜索间隔，仍须两次同层匹配");
+                reset.Invoke(null, [guide]);
+                Check(SceneSample(firstHud, seek + 800) == ("map_confirmation_pending", null)
+                    && SceneSample(firstHud, seek + 900) == ("map_confirmed", "Teyvat"),
+                    "暂停同一当前帧时仍可单独复核一次绝对匹配");
                 using var blank = new Cv.Mat(firstHud.Size(), Cv.MatType.CV_8UC3, Cv.Scalar.Black);
                 using var shiftedHud = shifted.Clone();
                 Cv.Cv2.FillPoly(shiftedHud, [new Cv.Point[] { new(126, 108), new(135, 131), new(126, 125), new(117, 131) }],
                     new Cv.Scalar(255, 220, 20));
-                var gap = Environment.TickCount64 + 640;
+                var gap = Math.Max(Environment.TickCount64, seek + 900) + 640;
                 Check(SceneSample(blank, gap) == ("map_local_retry_pending", null)
                     && SceneSample(shiftedHud, gap + 80) == ("map_local_recovered", "Teyvat"),
                     "单次黑帧保持隐藏，下一有效帧就恢复同一楼层");

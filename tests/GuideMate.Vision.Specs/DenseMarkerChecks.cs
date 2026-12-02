@@ -199,6 +199,34 @@ internal static class DenseMarkerChecks
         Check(triangleErrors.Count == 0,
             $"相邻图标旁无尾凹口的实心三角形误判 {triangleErrors.Count}/6 {string.Join(", ", triangleErrors)}");
 
+        var detectMapArrow = typeof(MapLocator).GetMethod("DetectArrow",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        using var outline = new Mat(256, 256, MatType.CV_8UC3, new Scalar(99, 106, 95));
+        DrawNearbyMarkers(outline);
+        DrawArrow(outline, new(128, 128), 1, 225);
+        using var compressedArrow = Sample(outline, true);
+        var control = ArrowDetector.DetectNear(compressedArrow, new(96, 96));
+        var restored = (ArrowDetection?)detectMapArrow.Invoke(null, [compressedArrow, new MapPoint(96, 96), true]);
+        Check(control == null && restored is { Score: >= .65 } && AngleError(restored.Angle, 225) < 8,
+            "用原始尾凹口确认放大后恢复的压缩箭头");
+
+        foreach (var (side, quality, angle) in new[] { (206, 75, 270), (170, 92, 245) })
+        {
+            outline.SetTo(new Scalar(99, 106, 95));
+            DrawNearbyMarkers(outline);
+            DrawArrow(outline, new(128, 128), 1, angle, solidTriangle: true);
+            using var resizedTriangle = new Mat();
+            Cv2.Resize(outline, resizedTriangle, new(side, side), interpolation: InterpolationFlags.Area);
+            Cv2.ImEncode(".jpg", resizedTriangle, out var triangleJpeg, [new ImageEncodingParam(ImwriteFlags.JpegQuality, quality)]);
+            using var compressedTriangle = Cv2.ImDecode(triangleJpeg, ImreadModes.Color);
+            using var interpolatedTriangle = new Mat();
+            Cv2.Resize(compressedTriangle, interpolatedTriangle, new(side * 2, side * 2), interpolation: InterpolationFlags.Cubic);
+            var falseHeading = ArrowDetector.DetectNear(interpolatedTriangle, new(side, side));
+            var verified = (ArrowDetection?)detectMapArrow.Invoke(null, [compressedTriangle, new MapPoint(side / 2d, side / 2d), true]);
+            Check(falseHeading is { Score: >= .65 } && verified is not { Score: >= .65 },
+                $"拒绝插值误判的实心三角形 {side}px JPEG{quality} {angle}°");
+        }
+
         if (failures.Count != 0)
             throw new Exception($"{failures.Count}/{checks} 项密集标记检查失败：{string.Join("，", failures)}");
         return checks;

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using GuideMate.Core;
 using OpenCvSharp;
 
@@ -13,7 +14,7 @@ public static class MinimapDetector
 
     public static IReadOnlyList<MinimapCandidate> FindCandidates(Mat frame) => Candidates(frame, false).ToArray();
 
-    internal static IEnumerable<MinimapCandidate> Candidates(Mat frame, bool gameHud)
+    internal static IEnumerable<MinimapCandidate> Candidates(Mat frame, bool gameHud, Action? playerFound = null)
     {
         if (frame.Empty()) yield break;
         var scale = Math.Min(1, 1280d / frame.Width);
@@ -39,14 +40,17 @@ public static class MinimapDetector
                 .OfType<Player>().Where(p => !gameHud || (p.Point.X < small.Width * .3 && p.Point.Y < small.Height * .4))
                 .OrderByDescending(p => p.Side * p.Score).Take(6);
             foreach (var player in players)
-            foreach (var candidate in MapRegions(frame, small, scale, player))
             {
-                if (gameHud && !IsGameHudCandidate(candidate, frame.Width, frame.Height)) continue;
-                var r = candidate.Region;
-                if (seen.Any(c => Math.Abs(c.Region.X - r.X) < 8 && Math.Abs(c.Region.Y - r.Y) < 8 &&
-                    Math.Abs(c.Region.Width - r.Width) < 12 && Math.Abs(c.Region.Height - r.Height) < 12)) continue;
-                seen.Add(candidate);
-                yield return candidate;
+                playerFound?.Invoke();
+                foreach (var candidate in MapRegions(frame, small, scale, player))
+                {
+                    if (gameHud && !IsGameHudCandidate(candidate, frame.Width, frame.Height)) continue;
+                    var r = candidate.Region;
+                    if (seen.Any(c => Math.Abs(c.Region.X - r.X) < 8 && Math.Abs(c.Region.Y - r.Y) < 8 &&
+                        Math.Abs(c.Region.Width - r.Width) < 12 && Math.Abs(c.Region.Height - r.Height) < 12)) continue;
+                    seen.Add(candidate);
+                    yield return candidate;
+                }
             }
         }
     }
@@ -80,36 +84,81 @@ public static class MinimapDetector
             && candidate.Region.Width < width * .4 && candidate.Region.Height < height * .6;
     }
 
+    internal static MinimapCandidate? FindEnlargedCandidate(Mat frame, bool gameHud)
+    {
+        if (frame.Width > 640 || frame.Height > 640) return null;
+        using var larger = new Mat();
+        Cv2.Resize(frame, larger, new(frame.Width * 2, frame.Height * 2), interpolation: InterpolationFlags.Linear);
+        foreach (var candidate in Candidates(larger, gameHud))
+        {
+            var r = candidate.Region;
+            var left = r.Left / 2; var top = r.Top / 2;
+            var region = new Rect(left, top, (r.Right + 1) / 2 - left, (r.Bottom + 1) / 2 - top);
+            if (!MapLocator.CanEnlarge(region.Size)) continue;
+            var player = new MapPoint((r.X + candidate.Player.X) / 2 - left, (r.Y + candidate.Player.Y) / 2 - top);
+            return new(region, player, candidate.Score);
+        }
+        return null;
+    }
+
     public static MinimapObservation? Locate(Mat frame, MapLocator locator, bool gameHud = false)
         => Locate(frame, locator, out _, gameHud);
 
     public static MinimapObservation? Locate(Mat frame, MapLocator locator, out MapMatchDiagnostics diagnostics, bool gameHud = false)
-        => Match(frame, Candidates(frame, gameHud), locator, out diagnostics);
+        => Locate(frame, locator, null, out diagnostics, out _, gameHud);
 
     internal static MinimapObservation? Locate(Mat frame, MapLocator locator, MapLocator? neighborhood,
         out MapMatchDiagnostics global, out MapMatchDiagnostics local, bool gameHud)
     {
         global = local = default;
-        if (neighborhood == null) return Locate(frame, locator, out global, gameHud);
-
         var candidates = new List<MinimapCandidate>();
-        var fix = Match(frame, Candidates(frame, gameHud), neighborhood, out local, candidates);
-        return fix ?? Match(frame, candidates, locator, out global);
+        var sawArrow = false;
+        var regions = Candidates(frame, gameHud, () => sawArrow = true);
+        var fix = neighborhood == null
+            ? Match(frame, regions, locator, ref global, candidates)
+            : Match(frame, regions, neighborhood, ref local, candidates)
+                ?? Match(frame, candidates, locator, ref global);
+        if (fix != null || frame.Empty()) return fix;
+
+        var small = candidates.FirstOrDefault(c => MapLocator.CanEnlarge(c.Region.Size));
+        if (small == null && candidates.Count == 0) small = FindEnlargedCandidate(frame, gameHud);
+        if (small == null)
+        {
+            global = global with { FailureStage = candidates.Count > 0 ? "terrain" : sawArrow ? "region" : "arrow" };
+            return null;
+        }
+        using var crop = new Mat(frame, small.Region);
+        var started = Stopwatch.GetTimestamp();
+        using var query = new MapLocator.Query(crop, small.Player, 2);
+        var extractionMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        if (neighborhood != null)
+        {
+            var match = neighborhood.Locate(query, out var timing);
+            local = MapLocator.Add(local, timing with { MatchMs = timing.MatchMs + extractionMs, UsedEnlargement = true });
+            if (match is { } hit) return new(small.Region, hit.Location);
+        }
+        var result = locator.Locate(query, out var globalTiming);
+        global = MapLocator.Add(global, globalTiming with
+        {
+            MatchMs = globalTiming.MatchMs + (neighborhood == null ? extractionMs : 0),
+            FailureStage = result == null ? "terrain" : null,
+            UsedEnlargement = true
+        });
+        return result is { } found ? new(small.Region, found.Location) : null;
     }
 
     private static MinimapObservation? Match(Mat frame, IEnumerable<MinimapCandidate> candidates, MapLocator locator,
-        out MapMatchDiagnostics diagnostics, List<MinimapCandidate>? visited = null)
+        ref MapMatchDiagnostics diagnostics, List<MinimapCandidate>? visited = null)
     {
-        diagnostics = default;
         foreach (var candidate in candidates)
         {
             visited?.Add(candidate);
             using var crop = new Mat(frame, candidate.Region);
-            var location = locator.Locate(crop, out var candidateDiagnostics, playerPixel: candidate.Player);
-            diagnostics = new(diagnostics.MatchMs + candidateDiagnostics.MatchMs,
-                diagnostics.LockWaitMs + candidateDiagnostics.LockWaitMs);
+            var location = locator.Locate(crop, out var timing, playerPixel: candidate.Player);
+            diagnostics = MapLocator.Add(diagnostics, timing);
             if (location != null) return new(candidate.Region, location);
         }
         return null;
     }
+
 }

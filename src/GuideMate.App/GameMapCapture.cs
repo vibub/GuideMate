@@ -25,29 +25,37 @@ internal static class GameMapCapture
         catch (ArgumentException) { return 0; }
     }
 
-    public static Drawing.Rectangle Bounds(nint handle, ArrowRegion? region = null)
+    public static Drawing.Rectangle Bounds(nint handle)
     {
         if (!GetClientRect(handle, out var rect) || !ClientToScreen(handle, ref rect)) return Drawing.Rectangle.Empty;
         // ClientToScreen converts the first POINT (left/top); right/bottom still hold client size.
-        var r = region ?? new ArrowRegion(0, 0, 1, 1);
-        return new(rect.Left + (int)Math.Round(rect.Right * r.X), rect.Top + (int)Math.Round(rect.Bottom * r.Y),
-            (int)Math.Round(rect.Right * r.Width), (int)Math.Round(rect.Bottom * r.Height));
+        return new(rect.Left, rect.Top, rect.Right, rect.Bottom);
     }
+
+    private static Drawing.Rectangle CropBounds(Drawing.Rectangle bounds, ArrowRegion? region)
+    {
+        if (region is not { } r) return bounds;
+        return new(bounds.X + (int)Math.Round(bounds.Width * r.X), bounds.Y + (int)Math.Round(bounds.Height * r.Y),
+            (int)Math.Round(bounds.Width * r.Width), (int)Math.Round(bounds.Height * r.Height));
+    }
+
+    public static bool IsCurrentWindow(nint handle, Drawing.Rectangle fullBounds) =>
+        handle != 0 && GetForegroundWindow() == handle && Bounds(handle) == fullBounds;
 
     public static Frame? Capture(ArrowRegion? region = null)
     {
-        using var frame = CapturePixels(region);
+        var handle = ForegroundGame();
+        using var frame = CapturePixels(handle, Bounds(handle), region);
         if (frame == null) return null;
         // 仅手动校准窗口需要编码图片；实时识别直接传递独立拥有的像素矩阵。
         Cv.Cv2.ImEncode(".bmp", frame.Image, out var bytes);
         return new(bytes, frame.Bounds, frame.Handle);
     }
 
-    public static PixelFrame? CapturePixels(ArrowRegion? region = null)
+    public static PixelFrame? CapturePixels(nint handle, Drawing.Rectangle fullBounds, ArrowRegion? region)
     {
-        var handle = ForegroundGame();
-        if (handle == 0) return null;
-        var bounds = Bounds(handle, region);
+        if (!IsCurrentWindow(handle, fullBounds)) return null;
+        var bounds = CropBounds(fullBounds, region);
         if (bounds.Width < 32 || bounds.Height < 32 || bounds.Width > 7680 || bounds.Height > 4320) return null;
         using var bitmap = new Drawing.Bitmap(bounds.Width, bounds.Height, Drawing.Imaging.PixelFormat.Format24bppRgb);
         long captureStarted;
@@ -57,7 +65,7 @@ internal static class GameMapCapture
             captureStarted = Environment.TickCount64;
             graphics.CopyFromScreen(bounds.Location, Drawing.Point.Empty, bounds.Size, Drawing.CopyPixelOperation.SourceCopy);
         }
-        if (ForegroundGame() != handle || bounds != Bounds(handle, region)) return null;
+        if (!IsCurrentWindow(handle, fullBounds)) return null;
         var pixels = bitmap.LockBits(new(0, 0, bitmap.Width, bitmap.Height), Drawing.Imaging.ImageLockMode.ReadOnly,
             Drawing.Imaging.PixelFormat.Format24bppRgb);
         try

@@ -69,6 +69,60 @@ public static class ArrowDetector
         return normal;
     }
 
+    internal static bool HasNativeRearNotch(Mat frame, MapPoint center, double heading, int requiredVotes)
+    {
+        var radius = (int)Math.Round(Math.Min(frame.Width, frame.Height) * .11);
+        var x = (int)Math.Round(center.X); var y = (int)Math.Round(center.Y);
+        var area = Rect.Intersect(new(x - radius, y - radius, radius * 2 + 1, radius * 2 + 1),
+            new(0, 0, frame.Width, frame.Height));
+        using var crop = new Mat(frame, area);
+        using var hsv = new Mat();
+        using var mask = new Mat();
+        Cv2.CvtColor(crop, hsv, ColorConversionCodes.BGR2HSV);
+        var radians = heading * Math.PI / 180;
+        var forwardX = Math.Sin(radians); var forwardY = -Math.Cos(radians);
+        var votes = 0;
+        // 在原始像素上确认横向尾凹口，排除插值产生的浅缺口。
+        ReadOnlySpan<(int Hue, int Value)> bands = [(94, 150), (97, 170), (104, 175)];
+        foreach (var (hue, value) in bands)
+        {
+            Cv2.InRange(hsv, new(78, 110, value), new(hue, 255, 255), mask);
+            Cv2.FindContours(mask, out var contours, out _, RetrievalModes.External, ContourApproximationModes.ApproxSimple);
+            Point[]? body = null;
+            var largest = 20d;
+            foreach (var contour in contours)
+            {
+                var bounds = Cv2.BoundingRect(contour);
+                var size = Cv2.ContourArea(contour);
+                if (size <= largest || Math.Abs(bounds.X + bounds.Width / 2d - (x - area.X)) > radius * .37
+                    || Math.Abs(bounds.Y + bounds.Height / 2d - (y - area.Y)) > radius * .37) continue;
+                largest = size;
+                body = contour;
+            }
+            if (body == null || body.Length < 4) continue;
+            var hull = Cv2.ConvexHullIndices(body);
+            if (hull.Length < 3) continue;
+            Array.Sort(hull);
+            var boundsOfBody = Cv2.BoundingRect(body);
+            var diagonal = Math.Sqrt(boundsOfBody.Width * boundsOfBody.Width + boundsOfBody.Height * boundsOfBody.Height);
+            var moments = Cv2.Moments(body);
+            var cx = moments.M10 / moments.M00; var cy = moments.M01 / moments.M00;
+            var notch = Cv2.ConvexityDefects(body, hull).Any(defect =>
+            {
+                var point = body[defect.Item2];
+                var dx = point.X - cx; var dy = point.Y - cy;
+                var edge = body[defect.Item1] - body[defect.Item0];
+                var edgeLength = Math.Sqrt(edge.X * edge.X + edge.Y * edge.Y);
+                return defect.Item3 / 256d >= Math.Max(1.5, diagonal * .035)
+                    && dx * forwardX + dy * forwardY < -diagonal * .05
+                    && Math.Abs(dx * forwardY - dy * forwardX) < diagonal * .19
+                    && Math.Abs(edge.X * forwardX + edge.Y * forwardY) <= edgeLength * .55;
+            });
+            if (notch && ++votes == requiredVotes) return true;
+        }
+        return false;
+    }
+
     internal static IEnumerable<Rect> PlayerBounds(Mat hsv, bool narrow, double maxSide)
     {
         using var mask = new Mat();

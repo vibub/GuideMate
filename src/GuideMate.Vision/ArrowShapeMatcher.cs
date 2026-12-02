@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Runtime.InteropServices;
 using OpenCvSharp;
 
 namespace GuideMate.Vision;
@@ -11,6 +10,7 @@ internal static class ArrowShapeMatcher
     private sealed record Template(int Angle, ulong[] Pixels, int Area);
     private static readonly Lazy<Template[]> Templates = new(CreateTemplates);
     private const int CanvasSize = 48, ShapeSize = 40;
+    private const int PackedShapeLength = CanvasSize * CanvasSize / 64;
 
     public static ArrowDetection? Detect(Mat hsv)
     {
@@ -32,6 +32,7 @@ internal static class ArrowShapeMatcher
     internal static ArrowDetection? DetectMask(Mat mask, bool requireVisibleGap = false)
     {
         ArrowDetection? best = null;
+        Span<ulong> pixels = stackalloc ulong[PackedShapeLength];
         Cv2.FindContours(mask, out var contours, out _, RetrievalModes.External, ContourApproximationModes.ApproxSimple);
         foreach (var contour in contours)
         {
@@ -57,7 +58,8 @@ internal static class ArrowShapeMatcher
             if (defects.Length == 0 || defects.Max(d => d.Item3) / 256d / diagonal < 0.015) continue;
             using var shape = new Mat(mask.Size(), MatType.CV_8UC1, Scalar.Black);
             Cv2.FillPoly(shape, [contour], Scalar.White);
-            var result = Match(Normalize(shape, bounds));
+            Normalize(shape, bounds, pixels);
+            var result = Match(pixels);
             if (result == null) continue;
             var radians = result.Angle * Math.PI / 180;
             var ax = Math.Sin(radians); var ay = -Math.Cos(radians);
@@ -98,11 +100,12 @@ internal static class ArrowShapeMatcher
         return x * ax + y * ay < -diagonal * .12 && Math.Abs(x * ay - y * ax) < diagonal * .17;
     }
 
-    private static ArrowDetection? Match(ulong[] pixels)
+    private static ArrowDetection? Match(ReadOnlySpan<ulong> pixels)
     {
-        var area = pixels.Sum(word => BitOperations.PopCount(word));
+        var area = 0;
+        foreach (var word in pixels) area += BitOperations.PopCount(word);
         var templates = Templates.Value;
-        var scores = new double[templates.Length];
+        Span<double> scores = stackalloc double[templates.Length];
         var bestIndex = 0;
         for (var i = 0; i < templates.Length; i++)
         {
@@ -117,8 +120,8 @@ internal static class ArrowShapeMatcher
         var competing = 0d;
         for (var i = 0; i < templates.Length; i++)
         {
-            var difference = Math.Abs((templates[i].Angle - best.Angle + 540) % 360 - 180);
-            if (difference >= 40) competing = Math.Max(competing, scores[i]);
+            var difference = Math.Abs(templates[i].Angle - best.Angle);
+            if (difference is >= 40 and <= 320) competing = Math.Max(competing, scores[i]);
         }
         // 同一轮廓模板的相邻角度得分插值，减少 5 度模板步长造成的阶梯抖动。
         var family = bestIndex / 72 * 72; var slot = bestIndex % 72;
@@ -131,7 +134,7 @@ internal static class ArrowShapeMatcher
             ? new(refined, scores[bestIndex]) : null;
     }
 
-    private static ulong[] Normalize(Mat shape, Rect bounds)
+    private static void Normalize(Mat shape, Rect bounds, Span<ulong> words)
     {
         var scale = ShapeSize / (double)Math.Max(bounds.Width, bounds.Height);
         var width = Math.Max(1, (int)Math.Round(bounds.Width * scale));
@@ -140,12 +143,10 @@ internal static class ArrowShapeMatcher
         using var normalized = new Mat(CanvasSize, CanvasSize, MatType.CV_8UC1, Scalar.Black);
         using var destination = new Mat(normalized, new Rect((CanvasSize - width) / 2, (CanvasSize - height) / 2, width, height));
         Cv2.Resize(source, destination, new(width, height), interpolation: InterpolationFlags.Area);
-        var bytes = new byte[CanvasSize * CanvasSize];
-        Marshal.Copy(normalized.Data, bytes, 0, bytes.Length);
-        var words = new ulong[bytes.Length / 64];
+        var bytes = normalized.AsSpan<byte>();
+        words.Clear();
         for (var i = 0; i < bytes.Length; i++)
             if (bytes[i] >= 128) words[i / 64] |= 1UL << (i % 64);
-        return words;
     }
 
     private static Template[] CreateTemplates()
@@ -165,7 +166,8 @@ internal static class ArrowShapeMatcher
                 using var rotated = new Mat();
                 Cv2.WarpAffine(shape, rotated, rotation, shape.Size());
                 Cv2.FindContours(rotated, out var contours, out _, RetrievalModes.External, ContourApproximationModes.ApproxSimple);
-                var pixels = Normalize(rotated, Cv2.BoundingRect(contours.SelectMany(c => c).ToArray()));
+                var pixels = new ulong[PackedShapeLength];
+                Normalize(rotated, Cv2.BoundingRect(contours.SelectMany(c => c).ToArray()), pixels);
                 templates.Add(new(angle, pixels, pixels.Sum(word => BitOperations.PopCount(word))));
             }
         }

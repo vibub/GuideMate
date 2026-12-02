@@ -7,7 +7,11 @@ using OpenCvSharp.Features2D;
 namespace GuideMate.Vision;
 
 public sealed record MapSearchResult(MinimapObservation? Observation, string? MapId, IReadOnlyList<string> Candidates,
-    bool Ambiguous, MapMatchDiagnostics Diagnostics);
+    bool Ambiguous, MapMatchDiagnostics Diagnostics)
+{
+    public string? FailureStage { get; init; }
+    public bool UsedEnlargement { get; init; }
+}
 
 /// <summary>低成本描述子索引筛出候选地图，再由各底图独立验证几何位置。</summary>
 public sealed class MapAtlasSet : IDisposable
@@ -133,55 +137,90 @@ public sealed class MapAtlasSet : IDisposable
 
     public MapSearchResult Search(Mat frame, bool automaticRegion, bool gameHud, string? activeMapId, Func<bool>? shouldStop = null)
     {
-        if (frame.Empty() || frame.Width < 96 || frame.Height < 96) return new(null, null, [], false, default);
         var started = Stopwatch.GetTimestamp();
-        var diagnostics = default(MapMatchDiagnostics);
+        var lockWaitMs = 0d;
         var checkedMaps = new HashSet<string>(StringComparer.Ordinal);
-        MapSearchResult Result(MinimapObservation? observation = null, string? id = null, bool ambiguous = false)
-            => new(observation, id, [.. checkedMaps], ambiguous,
-                new(Stopwatch.GetElapsedTime(started).TotalMilliseconds - diagnostics.LockWaitMs, diagnostics.LockWaitMs));
-        var surface = BuiltInMapAssets.SurfaceMap.Id;
         var temporary = new Dictionary<string, MapLocator>(StringComparer.Ordinal);
+        var surface = BuiltInMapAssets.SurfaceMap.Id;
+        var sawArrow = false;
+        var sawRegion = false;
+        var sawVotes = false;
+        var enlarged = false;
+        MapSearchResult Result(string? failureStage, MinimapObservation? observation = null, string? id = null, bool ambiguous = false)
+            => new(observation, id, [.. checkedMaps], ambiguous,
+                new(Stopwatch.GetElapsedTime(started).TotalMilliseconds - lockWaitMs, lockWaitMs))
+            {
+                FailureStage = failureStage,
+                UsedEnlargement = enlarged
+            };
+
+        MapSearchResult? SearchCandidate(MinimapCandidate candidate, int scale)
+        {
+            if (shouldStop?.Invoke() == true) return Result("expired");
+            sawRegion = true;
+            using var crop = new Mat(frame, candidate.Region);
+            using var query = new MapLocator.Query(crop, candidate.Player, scale);
+            var votes = new Dictionary<string, double>(StringComparer.Ordinal);
+            Vote(query.Raw, votes, ref lockWaitMs);
+            if (shouldStop?.Invoke() == true) return Result("expired");
+            if (query.PrepareMasked()) Vote(query.Masked, votes, ref lockWaitMs);
+            sawVotes |= votes.Count > 0;
+            var selected = votes.OrderByDescending(x => x.Value).ThenBy(x => x.Key, StringComparer.Ordinal)
+                .Take(CandidateLimit).Select(x => x.Key).ToList();
+            if (_resources.ContainsKey(surface)) selected.Insert(0, surface);
+            if (activeMapId != null && _resources.ContainsKey(activeMapId)) selected.Insert(0, activeMapId);
+
+            // 临时候选只在本次搜索存在。已锁定地图及地表索引由会话复用。
+            var hits = new List<(string Id, MapLocator.GeometricMatch Match)>();
+            foreach (var id in selected.Distinct(StringComparer.Ordinal))
+            {
+                if (shouldStop?.Invoke() == true) return Result("expired");
+                checkedMaps.Add(id);
+                MapLocator locator;
+                if (id == surface || id == activeMapId) locator = GetLocator(id);
+                else if (_locators.TryGetValue(id, out var existing)) locator = existing.Value;
+                else if (!temporary.TryGetValue(id, out locator!))
+                    temporary.Add(id, locator = new MapLocator(_directory, _resources[id]));
+                var match = locator.Locate(query, out var timing);
+                lockWaitMs += timing.LockWaitMs;
+                if (match is { } hit) hits.Add((id, hit));
+            }
+            if (shouldStop?.Invoke() == true) return Result("expired");
+            if (hits.Count == 0) return null;
+            var ranked = hits.OrderByDescending(x => x.Match.Inliers).ToArray();
+            var best = ranked[0];
+            if (ranked.Length == 1 || IsClearWinner(best.Match.Inliers, ranked[1].Match.Inliers))
+                return Result(null, new(candidate.Region, best.Match.Location), best.Id);
+            // 同一玩家的备选裁切尺寸只用于找回小地图，不能覆盖已发现的场景冲突。
+            return Result("ambiguous", ambiguous: true);
+        }
+
+        if (frame.Empty() || Math.Min(frame.Width, frame.Height) < 64) return Result("region");
+        if (shouldStop?.Invoke() == true) return Result("expired");
         try
         {
-            foreach (var candidate in SearchRegions(frame, automaticRegion, gameHud))
+            MinimapCandidate? small = null;
+            foreach (var candidate in SearchRegions(frame, automaticRegion, gameHud, () => sawArrow = true))
             {
-                if (shouldStop?.Invoke() == true) return Result();
-                using var crop = new Mat(frame, candidate.Region);
-                using var query = new MapLocator.Query(crop, candidate.Player);
-                var votes = new Dictionary<string, double>(StringComparer.Ordinal);
-                Vote(query.Raw, votes, ref diagnostics);
-                if (query.PrepareMasked()) Vote(query.Masked, votes, ref diagnostics);
-                var selected = votes.OrderByDescending(x => x.Value).ThenBy(x => x.Key, StringComparer.Ordinal)
-                    .Take(CandidateLimit).Select(x => x.Key).ToList();
-                if (_resources.ContainsKey(surface)) selected.Insert(0, surface);
-                if (activeMapId != null && _resources.ContainsKey(activeMapId)) selected.Insert(0, activeMapId);
-
-                // 临时候选只在本次搜索存在。已锁定地图及地表索引由会话复用。
-                var hits = new List<(string Id, MapLocator.GeometricMatch Match)>();
-                foreach (var id in selected.Distinct(StringComparer.Ordinal))
-                {
-                    if (shouldStop?.Invoke() == true) return Result();
-                    checkedMaps.Add(id);
-                    MapLocator locator;
-                    if (id == surface || id == activeMapId) locator = GetLocator(id);
-                    else if (_locators.TryGetValue(id, out var existing)) locator = existing.Value;
-                    else if (!temporary.TryGetValue(id, out locator!))
-                        temporary.Add(id, locator = new MapLocator(_directory, _resources[id]));
-                    var match = locator.Locate(query, out var timing);
-                    diagnostics = diagnostics with { LockWaitMs = diagnostics.LockWaitMs + timing.LockWaitMs };
-                    if (match is { } hit) hits.Add((id, hit));
-                }
-                if (shouldStop?.Invoke() == true) return Result();
-                if (hits.Count == 0) continue;
-                var ranked = hits.OrderByDescending(x => x.Match.Inliers).ToArray();
-                var best = ranked[0];
-                if (ranked.Length == 1 || IsClearWinner(best.Match.Inliers, ranked[1].Match.Inliers))
-                    return Result(new(candidate.Region, best.Match.Location), best.Id);
-                // 同一玩家的备选裁切尺寸只用于找回小地图，不能覆盖已发现的场景冲突。
-                return Result(ambiguous: true);
+                if (small == null && MapLocator.CanEnlarge(candidate.Region.Size)) small = candidate;
+                if (Math.Min(candidate.Region.Width, candidate.Region.Height) < 96) continue;
+                if (SearchCandidate(candidate, 1) is { } result) return result;
             }
-            return Result();
+
+            if (shouldStop?.Invoke() == true) return Result("expired");
+            if (small == null && !sawRegion)
+            {
+                if (automaticRegion) small = MinimapDetector.FindEnlargedCandidate(frame, gameHud);
+                else if (MapLocator.CanEnlarge(frame.Size())
+                         && MapLocator.DetectArrow(frame, new(frame.Width / 2d, frame.Height / 2d), true)?.PixelCenter is { } player)
+                    small = new(new(0, 0, frame.Width, frame.Height), player, 0);
+            }
+            if (small != null)
+            {
+                enlarged = true;
+                if (SearchCandidate(small, 2) is { } result) return result;
+            }
+            return Result(!sawRegion ? sawArrow ? "region" : "arrow" : sawVotes ? "terrain" : "candidates");
         }
         finally
         {
@@ -191,21 +230,24 @@ public sealed class MapAtlasSet : IDisposable
 
     private static bool IsClearWinner(int winner, int runnerUp) => winner - runnerUp >= 6 && winner >= runnerUp * 1.3;
 
-    private static IEnumerable<MinimapCandidate> SearchRegions(Mat frame, bool automaticRegion, bool gameHud)
+    private static IEnumerable<MinimapCandidate> SearchRegions(Mat frame, bool automaticRegion, bool gameHud, Action playerFound)
     {
         if (automaticRegion)
         {
-            foreach (var candidate in MinimapDetector.Candidates(frame, gameHud).Take(4)) yield return candidate;
+            foreach (var candidate in MinimapDetector.Candidates(frame, gameHud, playerFound).Take(4)) yield return candidate;
         }
         else
         {
             var center = new MapPoint(frame.Width / 2d, frame.Height / 2d);
             if (ArrowDetector.DetectNear(frame, center) is { PixelCenter: { } player } arrow)
+            {
+                playerFound();
                 yield return new(new(0, 0, frame.Width, frame.Height), player, arrow.Score);
+            }
         }
     }
 
-    private void Vote(Mat features, Dictionary<string, double> votes, ref MapMatchDiagnostics diagnostics)
+    private void Vote(Mat features, Dictionary<string, double> votes, ref double lockWaitMs)
     {
         if (_searchIndex == null || features.Empty()) return;
         using var samples = new Mat();
@@ -219,14 +261,15 @@ public sealed class MapAtlasSet : IDisposable
         DMatch[][] neighbors;
         lock (_searchGate)
         {
-            diagnostics = diagnostics with { LockWaitMs = diagnostics.LockWaitMs + Stopwatch.GetElapsedTime(started).TotalMilliseconds };
+            lockWaitMs += Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             neighbors = _searchIndex.KnnMatch(samples.Empty() ? features : samples, Math.Min(12, _descriptorMaps.Count));
         }
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var row in neighbors)
         {
             if (row.Length == 0) continue;
             var limit = Math.Min(350, row[0].Distance * 1.18 + 28);
-            var seen = new HashSet<string>(StringComparer.Ordinal);
+            seen.Clear();
             foreach (var match in row)
             {
                 var id = _descriptorMaps[match.TrainIdx];
