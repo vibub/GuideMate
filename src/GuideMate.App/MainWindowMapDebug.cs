@@ -11,7 +11,7 @@ public sealed partial class MainWindow
     private bool? _mapDebugVisible;
     private long? _mapDebugHiddenSince, _mapDebugUnexpectedHiddenSince;
     private int _mapDebugHiddenCount, _mapDebugExpiredCount, _mapDebugRecognitionCount;
-    private long _mapDebugLongestHiddenMs, _mapDebugLongestUnexpectedHiddenMs;
+    private long _mapDebugLongestHiddenMs, _mapDebugLongestUnexpectedHiddenMs, _mapDebugStarted;
     private string MapDebugDirectory => Path.Combine(_dataPath, "Logs", "MapTracking");
 
     private async void SetMapDebug(bool enabled)
@@ -27,6 +27,7 @@ public sealed partial class MainWindow
             try
             {
                 _mapDebug = new(MapDebugDirectory);
+                _mapDebugStarted = Environment.TickCount64;
                 _mapDebugVisible = _mapMarker?.IsVisible == true;
                 _mapDebugStatus.Text = "正在记录，不含截图或账号资料。";
                 TraceMap("debug_enabled", new { running = _mapRunning, automatic = _settings.AutoDetectMinimaps,
@@ -123,7 +124,10 @@ public sealed partial class MainWindow
     private void CompleteMapDebug(MapDebugLog log)
     {
         var now = Environment.TickCount64;
-        log.Record("display_summary", new { visibleToHiddenCount = _mapDebugHiddenCount,
+        var elapsed = now - _mapDebugStarted;
+        log.Record("display_summary", new { elapsedMs = elapsed,
+            nonContextHidesPerMinute = (_mapDebugExpiredCount + _mapDebugRecognitionCount) * 60000d / Math.Max(1, elapsed),
+            visibleToHiddenCount = _mapDebugHiddenCount,
             expiredHideCount = _mapDebugExpiredCount, recognitionHideCount = _mapDebugRecognitionCount,
             nonContextHideCount = _mapDebugExpiredCount + _mapDebugRecognitionCount,
             longestHiddenMs = Math.Max(_mapDebugLongestHiddenMs, _mapDebugHiddenSince is { } start ? now - start : 0),
@@ -144,7 +148,10 @@ public sealed partial class MainWindow
         var position = result?.Observation?.Location;
         var arrival = delivered ?? Environment.TickCount64;
         TraceMap("sample", new { lane, capture, cropped, expanded, applied, sampleGapMs = sampleGap,
-            captureMs = timing.Captured - timing.Started, captureQueueMs = timing.CaptureStarted - timing.Started,
+            captureMs = timing.Captured - (timing.CaptureStarted ?? timing.Started),
+            prefetched = timing.CaptureStarted < timing.Started,
+            captureQueueMs = timing.CaptureStarted is { } at ? Math.Max(0, at - timing.Started) : (long?)null,
+            pixelWidth = result?.Size.Width, pixelHeight = result?.Size.Height, hudWidth = result?.Observation?.Region.Width,
             imageAgeMs = arrival - timing.CaptureStarted,
             workerQueueMs = timing.WorkerStarted - timing.WorkerQueued,
             decodeMs = lane == "guide" ? timing.VisionStarted - timing.WorkerStarted : null,

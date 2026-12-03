@@ -15,8 +15,12 @@ public sealed partial class MainWindow
         public readonly MinimapTracker Tracker = new();
         public readonly MapTrackConfirmation Confirmation = new();
         public readonly MapHeadingConfirmation Heading = new();
+        public readonly MapEvidenceWindow Evidence = new();
         public bool Busy;
-        public bool FixedPlayerCenter;
+        public bool FixedPlayerCenter, LiveCapture;
+        public MinimapObservation? PendingRegion;
+        public (OnlineFrameCapture Frame, ArrowRegion? Region, long Completed)? NextGuide;
+        public (GameMapCapture.PixelFrame Frame, ArrowRegion? Region, long Completed)? NextGame;
         public int Revision, LastSourceReset, WorkerRevision = -1;
         public MapLocation? WorkerLocation, PendingMapLocation;
         public bool WorkerHasCurrentMap, WorkerCanVerifyPendingMap;
@@ -55,12 +59,16 @@ public sealed partial class MainWindow
         ResetMapSearch(lane);
         lane.LastSourceReset = lane.Revision;
         lane.LastConfirmedMapId = null;
+        lane.SourceSize = default;
         lane.LastSampleStarted = null;
     }
 
     private static void ResetMapSearch(MapLane lane)
     {
         lane.Revision++; lane.CaptureRegion = null; lane.Position = null;
+        lane.NextGuide = null;
+        lane.NextGame?.Frame.Dispose();
+        lane.NextGame = null;
         lane.Stamp = 0; lane.FailureSince = 0; lane.Confirmation.Reset();
         lane.Heading.Reset();
         lane.LastFrameId = null; lane.LastFrameLocated = false; lane.SearchingRegion = false; lane.MotionSpeed = 0; lane.GuideInterval = 160;
@@ -73,6 +81,7 @@ public sealed partial class MainWindow
         _mapLocator?.Dispose(); _mapLocator = null;
         _mapAtlasSet?.Dispose(); _mapAtlasSet = null;
         _guideMap.Tracker.Reset(); _gameMap.Tracker.Reset();
+        _guideMap.Evidence.Clear(); _gameMap.Evidence.Clear();
     }
 
     private bool MapContextReady()
@@ -131,6 +140,9 @@ public sealed partial class MainWindow
         if (_mapMarker?.IsVisible == true && _drawnGuideStamp == _guideMap.Stamp && _drawnGameStamp == _gameMap.Stamp) return;
         _mapMarker?.SetHeading(guide.PlayerHeading, game);
         _mapMarker?.Update(_gameMap.MarkerBounds, game, guide.Position);
+        if (_mapDebug != null && _mapMarker?.IsVisible == true && _drawnGameStamp != _gameMap.Stamp)
+            TraceMap("overlay_updated", new { gameCaptureToUpdateMs = Environment.TickCount64 - _gameMap.Stamp,
+                gameMap = game.MapId, guideMap = guide.MapId });
         TraceMapDisplay(guide.PlayerHeading == null ? "dot" : "arrow");
         _drawnGuideStamp = _guideMap.Stamp; _drawnGameStamp = _gameMap.Stamp;
         _mapStatus.Text = $"{MapDisplayName(guide.MapId)}\n攻略 ({guide.Position.X:0}, {guide.Position.Y:0}) · 玩家 ({game.Position.X:0}, {game.Position.Y:0})";
@@ -168,6 +180,8 @@ public sealed partial class MainWindow
         }
         else lane.Tracker.ResetRegion();
         lane.PendingMapLocation = null;
+        lane.PendingRegion = null;
+        lane.Evidence.Clear();
         lane.WorkerCanVerifyPendingMap = false;
         lane.WorkerLocalRetryUntil = null;
         lane.WorkerRevision = revision;
@@ -279,6 +293,40 @@ public sealed partial class MainWindow
         !seeking && expectedMediaKey == currentMediaKey && expectedGeneration == currentGeneration
         && (capturedMediaKey == null || capturedMediaKey == expectedMediaKey);
 
+    // 识别线程只处理一帧。慢搜索期间 UI 保留本来源最新的一帧，停止时先等原生查询退出。
+    private async Task<T> AwaitMapWorkAsync<T>(Task<T> work, MapLane lane, int revision, bool prefetch, Func<Task> capture)
+    {
+        if (!prefetch) return await work;
+        try
+        {
+            while (!work.IsCompleted && _mapRunning && revision == lane.Revision)
+            {
+                if (await Task.WhenAny(work, Task.Delay(100)) == work || !MapContextReady() || revision != lane.Revision) break;
+                await capture();
+            }
+        }
+        catch
+        {
+            // 取待处理帧失败也要等识别退出，才能归还这一侧的原生索引。
+            await work;
+            throw;
+        }
+        return await work;
+    }
+
+    // 识别线程完成到 UI 接收之间也可能过期，此时原图只能提供下一帧的搜索位置。
+    private static MapFrameResult CheckMapDeliveryAge(MapLane lane, MapFrameResult result, long age, int freshness)
+    {
+        if (!lane.LiveCapture || age <= freshness || result.Observation is not { } obs) return result;
+        lane.WorkerHasCurrentMap = false;
+        lane.WorkerLocalRetryUntil = null;
+        lane.PendingMapLocation = obs.Location;
+        lane.PendingRegion = obs;
+        lane.WorkerCanVerifyPendingMap = true;
+        return result with { Observation = null, SceneConfirmed = false, ScenePending = true,
+            MatchState = "map_delivery_expired", WidenSearch = false };
+    }
+
     private async Task SampleGuideMapAsync(long started)
     {
         var lane = _guideMap;
@@ -293,8 +341,13 @@ public sealed partial class MainWindow
         var cropped = automatic && region != null && !expanded;
         try
         {
-            var frame = await CaptureOnlineFrameSourceAsync(region, mapDetail: true, previousFrameId: lane.LastFrameId);
-            var captured = Environment.TickCount64;
+            lane.LiveCapture = maps != null;
+            var prefetch = lane.LiveCapture && lane.Position == null && lane.PendingRegion == null;
+            var pending = lane.NextGuide;
+            lane.NextGuide = null;
+            var frame = pending is { } next && next.Region == region && Environment.TickCount64 - next.Frame.CaptureStarted <= 250
+                ? next.Frame : await CaptureOnlineFrameSourceAsync(region, mapDetail: true, previousFrameId: lane.LastFrameId);
+            var captured = pending is { } saved && ReferenceEquals(saved.Frame, frame) ? saved.Completed : Environment.TickCount64;
             if (!_mapRunning || generation != _mapGeneration || revision != lane.Revision) { TraceMap("guide_capture_discarded"); return; }
             if (!IsCurrentGuideMapSource(key, _mediaKey, videoGeneration, _onlineGeneration, _videoSeeking, frame?.MediaKey))
             {
@@ -312,7 +365,7 @@ public sealed partial class MainWindow
             var sourceSize = new Cv.Size(frame.Width, frame.Height);
             var jumped = _mapSampleTime != 0 && Math.Abs(frame.Time - _mapVideoTime) > Math.Max(1, (imageTime - _mapSampleTime) / 1000d * _settings.Rate + .5);
             _mapVideoTime = frame.Time; _mapSampleTime = imageTime;
-            if (jumped || region != null && lane.SourceSize != default && lane.SourceSize != sourceSize)
+            if (jumped || lane.SourceSize != default && lane.SourceSize != sourceSize)
             {
                 lane.SourceSize = sourceSize; ResetMapLane(lane); HideMapMarker(jumped ? "video_jump" : "video_size_changed"); return;
             }
@@ -327,7 +380,7 @@ public sealed partial class MainWindow
                 RenderMapPosition(); return;
             }
             var workerQueued = Environment.TickCount64;
-            var sample = await Task.Run(() =>
+            var work = Task.Run(() =>
             {
                 var workerStarted = Environment.TickCount64;
                 using var image = frame.CanvasData is { } canvas
@@ -340,14 +393,21 @@ public sealed partial class MainWindow
                 return (Result: result, Timing: new MapSampleTiming(started, captured, imageTime, workerQueued,
                     workerStarted, visionStarted, Environment.TickCount64));
             });
+            var sample = await AwaitMapWorkAsync(work, lane, revision, prefetch, async () =>
+            {
+                var latest = await CaptureOnlineFrameSourceAsync(region, mapDetail: true);
+                if (_mapRunning && revision == lane.Revision && latest != null
+                    && IsCurrentGuideMapSource(key, _mediaKey, videoGeneration, _onlineGeneration, _videoSeeking, latest.MediaKey))
+                    lane.NextGuide = (latest, region, Environment.TickCount64);
+            });
             var delivered = Environment.TickCount64;
             if (!_mapRunning || generation != _mapGeneration || revision != lane.Revision) { TraceMap("guide_result_discarded"); return; }
+            var result = CheckMapDeliveryAge(lane, sample.Result, delivered - imageTime, GuideMapFreshnessMs);
             if (!IsCurrentGuideMapSource(key, _mediaKey, videoGeneration, _onlineGeneration, _videoSeeking, frame.MediaKey)
-                || delivered - imageTime > 1200)
+                || delivered - imageTime > 1200 && !result.ScenePending)
             {
                 ResetMapLane(lane); HideMapMarker(delivered - imageTime > 1200 ? "guide_result_too_old" : "guide_source_changed"); return;
             }
-            var result = sample.Result;
             ScheduleGuide(lane, result.Observation?.Location, result.Confidence, frame.Paused, imageTime);
             var applied = AcceptMapFrame(lane, result.Observation, result.Size, region, automatic, imageTime, true, result.WidenSearch,
                 result.SceneConfirmed, result.ScenePending) != null;
@@ -386,11 +446,19 @@ public sealed partial class MainWindow
         try
         {
             var workerQueued = Environment.TickCount64;
-            var sample = await Task.Run(() =>
+            lane.LiveCapture = maps != null;
+            var prefetch = lane.LiveCapture && lane.Position == null && lane.PendingRegion == null;
+            var pending = lane.NextGame;
+            lane.NextGame = null;
+            var work = Task.Run(() =>
             {
                 var workerStarted = Environment.TickCount64;
-                using var frame = GameMapCapture.CapturePixels(handle, fullBounds, region);
-                var captured = Environment.TickCount64;
+                using var saved = pending?.Frame;
+                var useSaved = pending is { } next && next.Region == region && next.Frame.Handle == handle
+                    && workerStarted - next.Frame.CaptureStarted <= 200;
+                using var capturedFrame = useSaved ? null : GameMapCapture.CapturePixels(handle, fullBounds, region);
+                var frame = useSaved ? saved : capturedFrame;
+                var captured = useSaved ? pending!.Value.Completed : Environment.TickCount64;
                 if (frame == null)
                     return (Result: (MapFrameResult?)null, Bounds: Drawing.Rectangle.Empty, Timing: new MapSampleTiming(
                         started, captured, WorkerQueued: workerQueued, WorkerStarted: workerStarted, WorkerFinished: captured));
@@ -399,6 +467,15 @@ public sealed partial class MainWindow
                     : LocateMapScene(lane, revision, frame.Image, maps, automatic, cropped, region == null, frame.CaptureStarted);
                 return (Result: (MapFrameResult?)result, frame.Bounds, Timing: new MapSampleTiming(started, captured,
                     frame.CaptureStarted, workerQueued, workerStarted, captured, Environment.TickCount64));
+            });
+            var sample = await AwaitMapWorkAsync(work, lane, revision, prefetch, async () =>
+            {
+                var latest = await Task.Run(() => GameMapCapture.CapturePixels(handle, fullBounds, region));
+                if (latest == null) return;
+                if (!_mapRunning || revision != lane.Revision || !GameMapCapture.IsCurrentWindow(handle, fullBounds))
+                { latest.Dispose(); return; }
+                lane.NextGame?.Frame.Dispose();
+                lane.NextGame = (latest, region, Environment.TickCount64);
             });
             var delivered = Environment.TickCount64;
             if (!_mapRunning || generation != _mapGeneration || revision != lane.Revision) { TraceMap("game_result_discarded"); return; }
@@ -411,11 +488,11 @@ public sealed partial class MainWindow
                 HideMapMarker("game_capture_unavailable"); return;
             }
             var imageTime = sample.Timing.CaptureStarted!.Value;
-            if (!GameMapCapture.IsCurrentWindow(handle, fullBounds) || delivered - imageTime > 1200)
+            var result = CheckMapDeliveryAge(lane, sample.Result, delivered - imageTime, GameMapFreshnessMs);
+            if (!GameMapCapture.IsCurrentWindow(handle, fullBounds) || delivered - imageTime > 1200 && !result.ScenePending)
             {
                 ResetMapLane(lane); HideMapMarker(delivered - imageTime > 1200 ? "game_result_too_old" : "game_capture_context_changed"); return;
             }
-            var result = sample.Result;
             var applied = AcceptMapFrame(lane, result.Observation, result.Size, region, automatic, imageTime, false, result.WidenSearch,
                 result.SceneConfirmed, result.ScenePending) != null;
             if (applied)

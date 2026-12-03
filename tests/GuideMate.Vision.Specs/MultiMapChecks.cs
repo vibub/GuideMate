@@ -38,6 +38,48 @@ internal static class MultiMapChecks
             Check(first.MapId == maps[0].Id && IsPosition(first, 300, 260), "独立定位到上层");
             Check(second.MapId == maps[1].Id && IsPosition(second, 300, 260),
                 "相同平面位置仍可切换到底层");
+            var seed = first.Observation! with { Location = first.Observation!.Location with { MapId = first.MapId } };
+            var freshFloor = atlases.VerifyCurrentFrame(lowerHud, seed, false, () => false);
+            Check(freshFloor?.MapId == maps[1].Id, "旧楼层候选必须在新帧与其他楼层竞争");
+            using var shiftedCurrent = Hud(upper, new Rect(region.X + 5, region.Y + 3, region.Width, region.Height));
+            var freshPosition = atlases.VerifyCurrentFrame(shiftedCurrent, seed, false, () => false);
+            Check(freshPosition?.MapId == first.MapId && IsPosition(freshPosition, 305, 263), "同层移动复核输出新帧位置");
+            Check(atlases.VerifyCurrentFrame(upperHud, seed, false, () => true) == null, "取消等待中的验证不交付旧候选");
+
+            using var unmarked = new Mat(upper, region);
+            foreach (var symbol in new[] { "实心三角", "圆标", "五角星" })
+            {
+                using var iconHud = unmarked.Clone();
+                var cyan = new Scalar(255, 220, 20);
+                if (symbol == "实心三角")
+                    Cv2.FillConvexPoly(iconHud, [new(120, 105), new(131, 132), new(109, 132)], cyan);
+                else if (symbol == "圆标") Cv2.Circle(iconHud, new(120, 120), 13, cyan, -1);
+                else
+                {
+                    var star = Enumerable.Range(0, 10).Select(i =>
+                    {
+                        var angle = i * Math.PI / 5 - Math.PI / 2;
+                        var radius = i % 2 == 0 ? 15 : 7;
+                        return new Point(120 + (int)Math.Round(radius * Math.Cos(angle)),
+                            120 + (int)Math.Round(radius * Math.Sin(angle)));
+                    }).ToArray();
+                    Cv2.FillPoly(iconHud, [star], cyan);
+                }
+                Check(atlases.VerifyCurrentFrame(iconHud, seed, false, () => false)?.Observation == null,
+                    "新帧中的" + symbol + "不能替代原位置上的玩家箭头");
+            }
+
+            using var history = new MapEvidenceWindow();
+            var empty = first with { Observation = null, MapId = null,
+                EvidenceRegion = new(new Rect(0, 0, upperHud.Width, upperHud.Height), new(120, 120), 1) };
+            using var marked = upperHud.Clone();
+            Cv2.Circle(marked, new(84, 98), 11, Scalar.White, -1);
+            Check(history.Recover(upperHud, empty, atlases, 100, () => false) == null
+                && history.Recover(upperHud, empty, atlases, 200, () => false) == null, "重复画面只提供一次地形证据");
+            var fused = history.Recover(marked, empty, atlases, 300, () => false);
+            Check(fused?.MapId == first.MapId && IsPosition(fused, 300, 260), "配准后仅恢复遮挡地形并以当前帧再次复核");
+            Check(history.Recover(lowerHud, empty, atlases, 380, () => false) == null, "楼层改变时旧地形不参与确认");
+            Check(history.Recover(marked, empty, atlases, 850, () => false) == null, "超过400毫秒的旧地形作废");
             using var desktop = new Mat(660, 960, MatType.CV_8UC3, Scalar.Black);
             using var hudRegion = new Mat(desktop, new Rect(20, 20, 240, 240));
             lowerHud.CopyTo(hudRegion);
@@ -139,8 +181,8 @@ internal static class MultiMapChecks
         return checks;
     }
 
-    private static bool IsPosition(MapSearchResult result, double x, double y)
-        => result.Observation?.Location.Position is { } position && Math.Abs(position.X - x) < 4 && Math.Abs(position.Y - y) < 4;
+    private static bool IsPosition(MapSearchResult? result, double x, double y)
+        => result?.Observation?.Location.Position is { } position && Math.Abs(position.X - x) < 4 && Math.Abs(position.Y - y) < 4;
 
     private static Mat Terrain(int seed)
     {

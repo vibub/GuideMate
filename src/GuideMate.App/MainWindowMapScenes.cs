@@ -11,6 +11,11 @@ public sealed partial class MainWindow
 
     private static MapFrameResult LocateMapScene(MapLane lane, int revision, Cv.Mat image, MapAtlasSet maps,
         bool automatic, bool cropped, bool gameHud, long timestamp)
+        => LocateMapSceneCore(lane, revision, image, maps, automatic, cropped, gameHud, timestamp,
+            () => Environment.TickCount64 - timestamp);
+
+    private static MapFrameResult LocateMapSceneCore(MapLane lane, int revision, Cv.Mat image, MapAtlasSet maps,
+        bool automatic, bool cropped, bool gameHud, long timestamp, Func<long> frameAgeMs)
     {
         PrepareMapFrame(lane, revision);
         var activeMap = lane.WorkerLocation?.MapId;
@@ -36,7 +41,7 @@ public sealed partial class MainWindow
                 }
             }
             else if (retryUntil == null && lane.Tracker.HasFreshReference(timestamp)
-                && Environment.TickCount64 - timestamp < MapLocalRetryWindowMs)
+                && frameAgeMs() < MapLocalRetryWindowMs)
             {
                 // 本帧仍隐藏。下一帧可用现有参考验证新位置，失败后立即转入跨地图搜索。
                 lane.WorkerLocalRetryUntil = timestamp + MapLocalRetryWindowMs;
@@ -48,7 +53,8 @@ public sealed partial class MainWindow
         lane.WorkerHasCurrentMap = false;
         var diagnostics = tracking?.Diagnostics ?? new MapTrackingDiagnostics(0, 0, 0, 0, 0, null);
         var widen = tracking?.WidenSearch == true;
-        bool Expired() => Environment.TickCount64 - timestamp > 1200;
+        bool Expired() => System.Threading.Volatile.Read(ref lane.Revision) != revision
+            || frameAgeMs() > (lane.LiveCapture ? 1800 : 1200);
         var sinceSearch = lane.LastMapSearch is { } last ? timestamp - last : MapSearchIntervalMs;
         var quickVerification = sinceSearch < MapSearchIntervalMs;
         if (Expired() || quickVerification && (!lane.WorkerCanVerifyPendingMap || sinceSearch < MapVerifyPendingIntervalMs))
@@ -57,7 +63,16 @@ public sealed partial class MainWindow
 
         lane.LastMapSearch = timestamp;
         lane.WorkerCanVerifyPendingMap = false;
-        var search = maps.Search(image, automatic && !cropped, gameHud, activeMap, Expired);
+        var hint = lane.PendingRegion;
+        lane.PendingRegion = null;
+        var search = hint == null ? null : maps.VerifyCurrentFrame(image, hint, automatic && !cropped, Expired);
+        if (search?.Observation == null && search?.Ambiguous != true && !Expired())
+            search = maps.Search(image, automatic && !cropped, gameHud, activeMap, Expired);
+        if (search == null)
+            return new(null, image.Size(), 0, widen, false, "map_search_expired", diagnostics);
+        if (search.Observation == null && !Expired())
+            search = lane.Evidence.Recover(image, search, maps, timestamp, Expired) ?? search;
+        else lane.Evidence.Clear();
         diagnostics = diagnostics with
         {
             GlobalMatchMs = diagnostics.GlobalMatchMs + search.Diagnostics.MatchMs,
@@ -74,10 +89,13 @@ public sealed partial class MainWindow
         }
 
         var identified = absolute.Location with { MapId = search.MapId };
-        if (!MapTrackConfirmation.AreCompatible(lane.PendingMapLocation, identified))
+        var tooOldToDisplay = lane.LiveCapture && frameAgeMs() >
+            (lane.FixedPlayerCenter ? GameMapFreshnessMs : GuideMapFreshnessMs);
+        if (tooOldToDisplay || !MapTrackConfirmation.AreCompatible(lane.PendingMapLocation, identified))
         {
             lane.PendingMapLocation = identified;
-            // 一次提前复核仍须全图比较；候选反复变化时恢复通常的全图间隔。
+            lane.PendingRegion = absolute with { Location = identified };
+            // 新帧须比较竞争楼层。候选反复变化时恢复通常的全图间隔。
             lane.WorkerCanVerifyPendingMap = !quickVerification;
             return new(null, image.Size(), 0, false, false, "map_confirmation_pending", diagnostics)
                 { MapCandidates = search.Candidates, ScenePending = true };

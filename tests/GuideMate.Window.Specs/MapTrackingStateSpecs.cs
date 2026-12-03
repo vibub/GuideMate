@@ -276,6 +276,37 @@ internal static class MapTrackingStateSpecs
                     && SceneSample(farHud, firstUnderground + 1520) == ("map_confirmed", "Teyvat"),
                     "同一底图远距离传送，旧参考不能确认新坐标");
 
+                // 模拟旧截图在搜索结束时已有 1.3 秒。两个分支都从旧层提示开始，只交付新帧的坐标。
+                var core = windowType.GetMethod("LocateMapSceneCore", methods)!;
+                MapLocation? Recheck(Cv.Mat pixels, long timestamp, long age)
+                {
+                    Func<long> elapsed = () => age;
+                    var result = core.Invoke(null, [game, Get<int>(game, "Revision"), pixels, atlasSet,
+                        false, false, false, timestamp, elapsed]);
+                    return (observation.GetValue(result) as MinimapObservation)?.Location;
+                }
+                Set(game, "LiveCapture", true);
+                reset.Invoke(null, [game]);
+                Check(Recheck(firstHud, 10000, 1300) == null && Get<MinimapObservation>(game, "PendingRegion") != null
+                    && Recheck(undergroundHud, 11300, 45) == null
+                    && Recheck(undergroundHud, 11600, 45)?.MapId == floorId,
+                    "超龄旧层结果仅作提示，切层后的新帧须重新确认新楼层");
+                reset.Invoke(null, [game]);
+                var late = Recheck(firstHud, 12000, 1300);
+                var current = Recheck(shiftedHud, 13300, 45);
+                Check(late == null && current?.MapId == "Teyvat" && Math.Abs(current.Position.X - 171) < 2
+                    && Math.Abs(current.Position.Y - 173) < 2, "超龄后同层移动从最新地形取得新坐标");
+                var resultAtWorker = core.Invoke(null, [game, Get<int>(game, "Revision"), shiftedHud, atlasSet,
+                    false, false, false, 13400L, (Func<long>)(() => 15)])!;
+                var delivery = windowType.GetMethod("CheckMapDeliveryAge", methods)!;
+                var resultAtUi = delivery.Invoke(null, [game, resultAtWorker, 501L, 500])!;
+                Check(observation.GetValue(resultAtWorker) is MinimapObservation && observation.GetValue(resultAtUi) == null
+                    && Get<MinimapObservation>(game, "PendingRegion").Location.MapId == "Teyvat"
+                    && Recheck(undergroundHud, 13910, 30) == null
+                    && Recheck(undergroundHud, 14220, 30)?.MapId == floorId,
+                    "UI 收到结果时才过期也要降为提示，新画面已切层时隐藏直到新层确认");
+                Set(game, "LiveCapture", false);
+
                 var referenceExpiry = firstUnderground + 1520 + 2500;
                 Check(SceneSample(blank, referenceExpiry - 40) == ("map_local_retry_pending", null)
                     && SceneSample(farHud, referenceExpiry + 40) == ("map_confirmation_pending", null),
@@ -325,6 +356,8 @@ internal static class MapTrackingStateSpecs
         {
             Get<IDisposable>(guide, "Tracker").Dispose();
             Get<IDisposable>(game, "Tracker").Dispose();
+            Get<IDisposable>(guide, "Evidence").Dispose();
+            Get<IDisposable>(game, "Evidence").Dispose();
         }
     }
 }

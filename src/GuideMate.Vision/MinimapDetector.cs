@@ -14,7 +14,7 @@ public static class MinimapDetector
 
     public static IReadOnlyList<MinimapCandidate> FindCandidates(Mat frame) => Candidates(frame, false).ToArray();
 
-    internal static IEnumerable<MinimapCandidate> Candidates(Mat frame, bool gameHud, Action? playerFound = null)
+    internal static IEnumerable<MinimapCandidate> Candidates(Mat frame, bool gameHud, Action? playerFound = null, MinimapCandidate? measured = null)
     {
         if (frame.Empty()) yield break;
         var scale = Math.Min(1, 1280d / frame.Width);
@@ -23,8 +23,11 @@ public static class MinimapDetector
         var small = scale < 1 ? resized : frame;
         if (IsFullMap(small)) yield break;
         using var hsv = new Mat();
-        Cv2.CvtColor(small, hsv, ColorConversionCodes.BGR2HSV);
         var maxSide = Math.Min(small.Width, small.Height) * .16;
+        using var hud = gameHud ? new Mat(small, new Rect(0, 0,
+            Math.Min(small.Width, (int)(small.Width * .3 + maxSide)),
+            Math.Min(small.Height, (int)(small.Height * .4 + maxSide)))) : null;
+        Cv2.CvtColor(hud ?? small, hsv, ColorConversionCodes.BGR2HSV);
         var seen = new List<MinimapCandidate>();
         var checkedBounds = new HashSet<Rect>();
         foreach (var narrow in new[] { true, false })
@@ -45,6 +48,8 @@ public static class MinimapDetector
             foreach (var player in players)
             {
                 playerFound?.Invoke();
+                if (measured != null && Math.Abs(player.Point.X / scale - measured.Region.X - measured.Player.X) < measured.Region.Width * .06
+                    && Math.Abs(player.Point.Y / scale - measured.Region.Y - measured.Player.Y) < measured.Region.Height * .06) continue;
                 foreach (var candidate in MapRegions(frame, small, scale, player))
                 {
                     if (gameHud && !IsGameHudCandidate(candidate, frame.Width, frame.Height)) continue;
@@ -59,7 +64,7 @@ public static class MinimapDetector
     }
 
 
-    private static bool IsFullMap(Mat frame)
+    internal static bool IsFullMap(Mat frame)
     {
         // 大地图和小地图都有青色玩家箭头。大地图左侧的缩放条有成对菱形按钮和连续双轨。
         var height = frame.Height;
@@ -129,11 +134,13 @@ public static class MinimapDetector
         var area = Rect.Intersect(new Rect((int)player.Point.X - extent, (int)player.Point.Y - extent, extent * 2, extent * 2), new(0, 0, small.Width, small.Height));
         using var local = new Mat(small, area); using var gray = new Mat();
         Cv2.CvtColor(local, gray, ColorConversionCodes.BGR2GRAY); Cv2.GaussianBlur(gray, gray, new(5, 5), 1.2);
-        var circles = Cv2.HoughCircles(gray, HoughModes.Gradient, 1.5, 30, 100, 45,
-            Math.Max(28, (int)(player.Side * 2.2)), Math.Max(30, (int)(player.Side * 7)));
-        var radii = circles.Where(c => Math.Sqrt(Math.Pow(c.Center.X + area.X - player.Point.X, 2)
-            + Math.Pow(c.Center.Y + area.Y - player.Point.Y, 2)) < c.Radius * .18)
-            .Select(c => (double)c.Radius).Take(2).Concat(new[] { player.Side * 4d, player.Side * 5.5 });
+        using var gx = new Mat(); using var gy = new Mat();
+        Cv2.Sobel(gray, gx, MatType.CV_32FC1, 1, 0); Cv2.Sobel(gray, gy, MatType.CV_32FC1, 0, 1);
+        var ring = FindRingRadius(gx, gy, new(player.Point.X - area.X, player.Point.Y - area.Y),
+            Math.Max(28, (int)(player.Side * 2.2)), Math.Max(30, (int)(player.Side * 7)),
+            Math.Max(2, (int)Math.Round(player.Side * .10)), 6);
+        var radii = ring is { } exact ? new[] { (double)exact, player.Side * 4d, player.Side * 5.5 }
+            : new[] { player.Side * 4d, player.Side * 5.5 };
         foreach (var radius in radii)
         {
             var centerX = player.Point.X / scale; var centerY = player.Point.Y / scale; var r = radius / scale;
@@ -161,6 +168,119 @@ public static class MinimapDetector
     {
         if (frame.Width < 320 || frame.Height < 280 || IsFullMap(frame)) return null;
         return FindCompactHudCandidate(frame) ?? FindHudWithAdjacentMarker(frame);
+    }
+
+    internal static MinimapCandidate? FindHudByRim(Mat frame)
+    {
+        if (frame.Width < 320 || frame.Height < 280 || IsFullMap(frame)) return null;
+        // 先限定典型 HUD 范围、再查攻略放大的 HUD。圆弧只用于估计位置和尺寸。
+        var scale = Math.Min(1d, 432d / frame.Height);
+        foreach (var compact in new[] { true, false })
+        {
+            var width = (int)(frame.Width * (compact ? .20 : .36));
+            var height = (int)(frame.Height * (compact ? .25 : .60));
+            using var area = new Mat(frame, new Rect(0, 0, width, height));
+            using var gray = MapLocator.Gray(area);
+            Cv2.Resize(gray, gray, new(), scale, scale, InterpolationFlags.Area);
+            Cv2.GaussianBlur(gray, gray, new(5, 5), 1.1);
+            var min = Math.Max(15, (int)(frame.Height * scale * (compact ? .055 : .14)));
+            var max = Math.Max(min + 1, (int)(frame.Height * scale * (compact ? .125 : .32)));
+            var circles = Cv2.HoughCircles(gray, HoughModes.Gradient, 1.2, 14, 72, compact ? 21 : 27, min, max);
+            foreach (var circle in circles.Take(4))
+            {
+                var radius = circle.Radius / scale;
+                var center = new Point2d(circle.Center.X / scale, circle.Center.Y / scale);
+                var region = Rect.Intersect(new((int)(center.X - radius), (int)(center.Y - radius),
+                    (int)(2 * radius), (int)(2 * radius)), new(0, 0, frame.Width, frame.Height));
+                if (Math.Min(region.Width, region.Height) < 64) continue;
+                var anchor = new MapPoint(center.X - region.X, center.Y - region.Y);
+                using var crop = new Mat(frame, region);
+                // 先在圆心附近检查原图着色。没有箭身的圆无需反复放大搜索方向。
+                var centerOnly = FindPlayerCenter(crop, anchor, radius);
+                if (centerOnly is { } known) return new(region, known, .45);
+                var half = Math.Max(5, (int)Math.Ceiling(radius * .22));
+                var middle = Rect.Intersect(new Rect((int)anchor.X - half, (int)anchor.Y - half, 2 * half + 1, 2 * half + 1),
+                    new Rect(0, 0, crop.Width, crop.Height));
+                using var central = new Mat(crop, middle);
+                using var hsv = new Mat(); using var cyan = new Mat();
+                Cv2.CvtColor(central, hsv, ColorConversionCodes.BGR2HSV);
+                Cv2.InRange(hsv, new(70, 65, 100), new(115, 255, 255), cyan);
+                if (Cv2.CountNonZero(cyan) < Math.Max(5, radius * radius * .001)) continue;
+                var arrow = MapLocator.DetectArrow(crop, anchor, true);
+                var player = arrow?.PixelCenter;
+                if (player is { } p && Math.Abs(p.X - anchor.X) <= radius * .13 && Math.Abs(p.Y - anchor.Y) <= radius * .13)
+                    return new(region, p, arrow?.Score ?? .45);
+            }
+        }
+        return null;
+    }
+
+    internal static bool IsMapSymbol(Mat crop, MapPoint player)
+    {
+        var half = Math.Max(12, (int)(Math.Min(crop.Width, crop.Height) * .18));
+        var roi = Rect.Intersect(new((int)player.X - half, (int)player.Y - half, 2 * half + 1, 2 * half + 1),
+            new(0, 0, crop.Width, crop.Height));
+        if (roi.Width < 3 || roi.Height < 3 || crop.Channels() != 3) return false;
+        using var patch = new Mat(crop, roi);
+        using var hsv = new Mat(); using var cyan = new Mat();
+        Cv2.CvtColor(patch, hsv, ColorConversionCodes.BGR2HSV);
+        Cv2.InRange(hsv, new(81, 150, 175), new(100, 255, 255), cyan);
+        Cv2.FindContours(cyan, out var contours, out _, RetrievalModes.External, ContourApproximationModes.ApproxSimple);
+        var anchor = new Point2f((float)(player.X - roi.X), (float)(player.Y - roi.Y));
+        foreach (var shape in contours)
+        {
+            var box = Cv2.BoundingRect(shape);
+            var side = Math.Max(box.Width, box.Height);
+            if (side < 7 || box.X == 0 || box.Y == 0 || box.Right == roi.Width || box.Bottom == roi.Height) continue;
+            var hull = Cv2.ConvexHull(shape);
+            if (hull.Length < 3 || Cv2.PointPolygonTest(hull, anchor, false) <= 0) continue;
+            var area = Cv2.ContourArea(hull);
+            if (Cv2.ContourArea(shape) > area * .91
+                && shape.All(p => Cv2.PointPolygonTest(hull, p, true) <= 1))
+            {
+                if (side >= 17) return true;
+                // 低清贴标箭头的尾凹口可能不足一像素。只有内部仍是平坦色块才作实心标记处理。
+                using var interior = new Mat(roi.Size, MatType.CV_8UC1, Scalar.Black);
+                Cv2.DrawContours(interior, [shape], -1, Scalar.White, -1);
+                using var kernel = Cv2.GetStructuringElement(MorphShapes.Rect, new Size(3, 3));
+                Cv2.Erode(interior, interior, kernel);
+                Cv2.MeanStdDev(patch, out _, out Scalar deviation, interior);
+                if (Math.Max(deviation.Val0, Math.Max(deviation.Val1, deviation.Val2)) < 8) return true;
+            }
+            var polygon = Cv2.ApproxPolyDP(shape, Math.Max(1, side * .045), true);
+            if (polygon.Length is >= 8 and <= 12
+                && polygon.Count(p => Cv2.PointPolygonTest(hull, p, true) > side * .15) >= 4) return true;
+        }
+        return false;
+    }
+
+    internal static MapPoint? FindPlayerCenter(Mat crop, MapPoint anchor, double radius)
+    {
+        var half = (int)Math.Ceiling(radius * .23);
+        var r = Rect.Intersect(new((int)anchor.X - half, (int)anchor.Y - half, half * 2 + 1, half * 2 + 1),
+            new(0, 0, crop.Width, crop.Height));
+        using var patch = new Mat(crop, r);
+        using var hsv = new Mat(); using var mask = new Mat();
+        Cv2.CvtColor(patch, hsv, ColorConversionCodes.BGR2HSV);
+        Cv2.InRange(hsv, new(81, 150, 175), new(100, 255, 255), mask);
+        Cv2.FindContours(mask, out var contours, out _, RetrievalModes.External, ContourApproximationModes.ApproxSimple);
+        foreach (var shape in contours.OrderByDescending(c => Cv2.ContourArea(c)))
+        {
+            var box = Cv2.BoundingRect(shape);
+            if (box.X == 0 || box.Y == 0 || box.Right == r.Width || box.Bottom == r.Height) continue;
+            var side = Math.Max(box.Width, box.Height);
+            if (side < Math.Max(6, radius * .09) || side > radius * .34 || Math.Min(box.Width, box.Height) < side * .53) continue;
+            var area = Cv2.ContourArea(shape);
+            var hull = Cv2.ContourArea(Cv2.ConvexHull(shape));
+            // 箭尾的凹口在原像素中可见；实心三角、圆标、零碎色块均不给锚点。
+            if (area < 16 || hull - area < Math.Max(2, hull * .06) || area < hull * .66) continue;
+            // 压缩后的箭身两翼可能各有多个锯齿。凸包应呈三角形，凹陷面积由上方条件复核。
+            if (hull < .74 * Cv2.MinEnclosingTriangle(shape, out _)) continue;
+            var m = Cv2.Moments(shape);
+            var point = new MapPoint(r.X + m.M10 / m.M00, r.Y + m.M01 / m.M00);
+            if (Math.Abs(point.X - anchor.X) <= radius * .12 && Math.Abs(point.Y - anchor.Y) <= radius * .12) return point;
+        }
+        return null;
     }
 
     private static MinimapCandidate? FindHudWithAdjacentMarker(Mat frame)

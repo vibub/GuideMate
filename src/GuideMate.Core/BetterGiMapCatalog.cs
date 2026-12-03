@@ -139,7 +139,7 @@ public static partial class BuiltInMapAssets
         => maps.Any(map => map.Id.StartsWith("Teyvat/", StringComparison.Ordinal));
 
     private static string[] GetMapFiles(IEnumerable<MapAsset> maps)
-        => maps.SelectMany(map => new[] { map.KeypointsPath, map.DescriptorsPath, map.SearchDescriptorsPath })
+        => maps.SelectMany(map => new[] { map.KeypointsPath, map.DescriptorsPath, map.SearchDescriptorsPath, map.SearchPointsPath })
             .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
     private static string ResolveCacheFile(string directory, string relativePath)
