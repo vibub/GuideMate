@@ -4,6 +4,18 @@ using GuideMate.Core;
 using GuideMate.Vision;
 using OpenCvSharp;
 
+if (args.Length == 3 && args[0] == "--prepare-map-corpus-atlas")
+{
+    await MapCorpus.PrepareAtlasAsync(args[1], args[2]);
+    return;
+}
+
+if (args.Length is 4 or 5 && args[0] == "--map-corpus")
+{
+    await MapCorpus.RunAsync(args[1], args[2], args[3], args.ElementAtOrDefault(4));
+    return;
+}
+
 var checks = 0;
 if (args.Length == 4 && args[0] == "--map-clip")
 {

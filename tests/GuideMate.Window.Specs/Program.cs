@@ -21,6 +21,17 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args.Length == 3 && args[0] == "--map-freshness")
+        {
+            MapSceneReplay.RunFreshness(args[1], args[2]);
+            return;
+        }
+        if (args.Length >= 3 && args[0] == "--map-sequences"
+            && (args.Length == 3 || args.Length == 4 && args[3] == "--without-history"))
+        {
+            MapSceneReplay.Run(args[1], args[2], args.Length == 4);
+            return;
+        }
         if (args.Length == 1 && args[0] == "--map-tracking")
         {
             MapTrackingStateSpecs.Run();

@@ -1,0 +1,3034 @@
+{
+  "commit": "f5bddce824dab2959e331cfaf0136607f7bc9020",
+  "frames": {
+    "mond/0023302.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 34581.97884021478,
+        "Y": 20632.79908297877
+      },
+      "ms": 293.1479,
+      "expired": false,
+      "candidate": true
+    },
+    "mond/0048837.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 34661.94774898199,
+        "Y": 20710.114036720253
+      },
+      "ms": 145.1693,
+      "expired": false,
+      "candidate": true
+    },
+    "mond/0066375.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 34525.722588359,
+        "Y": 20763.39565087808
+      },
+      "ms": 103.917,
+      "expired": false,
+      "candidate": true
+    },
+    "mond/0094414.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 34460.77141505141,
+        "Y": 20725.672192066562
+      },
+      "ms": 141.0083,
+      "expired": false,
+      "candidate": true
+    },
+    "mond/0119069.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 34376.98312166276,
+        "Y": 20609.618973698678
+      },
+      "ms": 125.4267,
+      "expired": false,
+      "candidate": true
+    },
+    "mond/0143330.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 34245.26350224449,
+        "Y": 20439.01146565408
+      },
+      "ms": 94.2012,
+      "expired": false,
+      "candidate": true
+    },
+    "liyue/0039419.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 29435.0719202998,
+        "Y": 20246.023286408737
+      },
+      "ms": 254.8299,
+      "expired": false,
+      "candidate": true
+    },
+    "liyue/0081777.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 29527.697992938578,
+        "Y": 20230.65845132062
+      },
+      "ms": 174.6394,
+      "expired": false,
+      "candidate": true
+    },
+    "liyue/0105221.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 29623.231482694988,
+        "Y": 20160.06196793228
+      },
+      "ms": 194.2492,
+      "expired": false,
+      "candidate": true
+    },
+    "liyue/0141942.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 29750.60711980738,
+        "Y": 19955.35724965106
+      },
+      "ms": 434.5021,
+      "expired": false,
+      "candidate": true
+    },
+    "liyue/0198512.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 29715.415569596862,
+        "Y": 20191.680870152362
+      },
+      "ms": 412.2927,
+      "expired": false,
+      "candidate": true
+    },
+    "liyue/0232436.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 29809.8539388884,
+        "Y": 20170.618872946718
+      },
+      "ms": 287.3553,
+      "expired": false,
+      "candidate": true
+    },
+    "inazuma/0021151.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 41047.319347088625,
+        "Y": 30125.74129033266
+      },
+      "ms": 270.7768,
+      "expired": false,
+      "candidate": true
+    },
+    "inazuma/0053142.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 40954.30321953906,
+        "Y": 30141.499976753385
+      },
+      "ms": 201.879,
+      "expired": false,
+      "candidate": true
+    },
+    "inazuma/0070127.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 40926.69951925297,
+        "Y": 30174.979878022823
+      },
+      "ms": 204.8153,
+      "expired": false,
+      "candidate": true
+    },
+    "inazuma/0100104.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 40942.78466129431,
+        "Y": 30160.882105292476
+      },
+      "ms": 193.1142,
+      "expired": false,
+      "candidate": true
+    },
+    "inazuma/0121310.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 40961.319782537495,
+        "Y": 30265.22208191401
+      },
+      "ms": 173.5964,
+      "expired": false,
+      "candidate": true
+    },
+    "inazuma/0155935.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 40942.62338607715,
+        "Y": 30223.41708169512
+      },
+      "ms": 174.749,
+      "expired": false,
+      "candidate": true
+    },
+    "araumi/0060932.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 41284.37468135513,
+        "Y": 29238.784660389636
+      },
+      "ms": 279.9688,
+      "expired": false,
+      "candidate": true
+    },
+    "araumi/0139764.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 41198.38959139011,
+        "Y": 29222.62465730193
+      },
+      "ms": 253.3997,
+      "expired": false,
+      "candidate": true
+    },
+    "araumi/0209502.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 41344.27010537985,
+        "Y": 29154.372187564935
+      },
+      "ms": 210.6488,
+      "expired": false,
+      "candidate": true
+    },
+    "araumi/0335405.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 41259.52793788572,
+        "Y": 29250.476727841655
+      },
+      "ms": 294.8253,
+      "expired": false,
+      "candidate": true
+    },
+    "araumi/0384195.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 41378.79376753317,
+        "Y": 29109.26911055887
+      },
+      "ms": 205.9042,
+      "expired": false,
+      "candidate": true
+    },
+    "sumeru/0013358.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 21548.16471394413,
+        "Y": 25385.750830567114
+      },
+      "ms": 123.4484,
+      "expired": false,
+      "candidate": true
+    },
+    "sumeru/0102585.png": {
+      "map": null,
+      "position": null,
+      "ms": 592.0066,
+      "expired": false,
+      "candidate": true
+    },
+    "sumeru/0120742.png": {
+      "map": null,
+      "position": null,
+      "ms": 410.1869,
+      "expired": false,
+      "candidate": true
+    },
+    "sumeru/0186868.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 20479.655246401137,
+        "Y": 24946.05772724187
+      },
+      "ms": 149.9299,
+      "expired": false,
+      "candidate": true
+    },
+    "sumeru/0253197.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 20648.295126330424,
+        "Y": 24707.16009286209
+      },
+      "ms": 172.9117,
+      "expired": false,
+      "candidate": true
+    },
+    "sumeru/0297162.png": {
+      "map": null,
+      "position": null,
+      "ms": 3.5778,
+      "expired": false,
+      "candidate": null
+    },
+    "fontaine/0015166.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 22775.380419625923,
+        "Y": 21233.54432834557
+      },
+      "ms": 227.9406,
+      "expired": false,
+      "candidate": true
+    },
+    "fontaine/0071254.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 23297.991129798138,
+        "Y": 20883.063194236704
+      },
+      "ms": 156.9126,
+      "expired": false,
+      "candidate": true
+    },
+    "fontaine/0147108.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 23257.34978953709,
+        "Y": 20704.068449066963
+      },
+      "ms": 134.0113,
+      "expired": false,
+      "candidate": true
+    },
+    "fontaine/0181066.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 23534.518520281752,
+        "Y": 20631.167216249392
+      },
+      "ms": 191.2356,
+      "expired": false,
+      "candidate": true
+    },
+    "fontaine/0215263.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 23681.297246339185,
+        "Y": 20569.18952661799
+      },
+      "ms": 115.8943,
+      "expired": false,
+      "candidate": true
+    },
+    "fontaine/0274365.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 23576.515876047364,
+        "Y": 20929.35609961143
+      },
+      "ms": 156.4218,
+      "expired": false,
+      "candidate": true
+    },
+    "natlan/0032771.png": {
+      "map": null,
+      "position": null,
+      "ms": 7.2672,
+      "expired": false,
+      "candidate": false
+    },
+    "natlan/0071511.png": {
+      "map": "Teyvat/LayeredMap_3430501",
+      "position": {
+        "X": 681.6560328552204,
+        "Y": 516.5638957034736
+      },
+      "ms": 185.2195,
+      "expired": false,
+      "candidate": true
+    },
+    "natlan/0083610.png": {
+      "map": "Teyvat/LayeredMap_3430501",
+      "position": {
+        "X": 547.9671515802085,
+        "Y": 468.39468729026424
+      },
+      "ms": 136.7488,
+      "expired": false,
+      "candidate": true
+    },
+    "natlan/0138731.png": {
+      "map": "Teyvat/LayeredMap_3430501",
+      "position": {
+        "X": 688.3457980911743,
+        "Y": 586.0075368049086
+      },
+      "ms": 167.1447,
+      "expired": false,
+      "candidate": true
+    },
+    "natlan/0159265.png": {
+      "map": "Teyvat/LayeredMap_3430501",
+      "position": {
+        "X": 769.8612158442716,
+        "Y": 611.520752798828
+      },
+      "ms": 193.7737,
+      "expired": false,
+      "candidate": true
+    },
+    "natlan/0201247.png": {
+      "map": "Teyvat/LayeredMap_3430501",
+      "position": {
+        "X": 907.6733973150394,
+        "Y": 665.4070661751687
+      },
+      "ms": 133.809,
+      "expired": false,
+      "candidate": true
+    },
+    "nod/0067286.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 11036.4806613362,
+        "Y": 20281.755992035887
+      },
+      "ms": 237.1794,
+      "expired": false,
+      "candidate": true
+    },
+    "nod/0166801.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 10983.642385824807,
+        "Y": 20524.42038272583
+      },
+      "ms": 247.9084,
+      "expired": false,
+      "candidate": true
+    },
+    "nod/0188140.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 10892.515928342722,
+        "Y": 20746.94643972472
+      },
+      "ms": 229.7415,
+      "expired": false,
+      "candidate": true
+    },
+    "nod/0274854.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 11122.44204973962,
+        "Y": 21260.647441948367
+      },
+      "ms": 223.1169,
+      "expired": false,
+      "candidate": true
+    },
+    "nod/0424903.png": {
+      "map": null,
+      "position": null,
+      "ms": 4.0097,
+      "expired": false,
+      "candidate": null
+    },
+    "nod/0508946.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 11484.876125455232,
+        "Y": 20767.873101685545
+      },
+      "ms": 347.9879,
+      "expired": false,
+      "candidate": true
+    },
+    "snezhnaya/0019329.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 20809.145235260607,
+        "Y": 5808.966244611038
+      },
+      "ms": 204.6245,
+      "expired": false,
+      "candidate": true
+    },
+    "snezhnaya/0101892.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 21027.643517263627,
+        "Y": 5776.750853959014
+      },
+      "ms": 137.1918,
+      "expired": false,
+      "candidate": true
+    },
+    "snezhnaya/0223643.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 21358.372837598105,
+        "Y": 5178.5675814878305
+      },
+      "ms": 278.0234,
+      "expired": false,
+      "candidate": true
+    },
+    "snezhnaya/0258145.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 21358.947020185737,
+        "Y": 5153.502054814877
+      },
+      "ms": 351.104,
+      "expired": false,
+      "candidate": true
+    },
+    "snezhnaya/0373285.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 21270.116126808687,
+        "Y": 4996.44105231981
+      },
+      "ms": 158.6872,
+      "expired": false,
+      "candidate": true
+    },
+    "snezhnaya/0440534.png": {
+      "map": null,
+      "position": null,
+      "ms": 8.7308,
+      "expired": false,
+      "candidate": null
+    },
+    "enka6-hd/0010127.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 1988.1747743950664,
+        "Y": 1799.886001105688
+      },
+      "ms": 349.7281,
+      "expired": false,
+      "candidate": true
+    },
+    "enka6-hd/0069097.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 1795.3397679911895,
+        "Y": 1841.185508630995
+      },
+      "ms": 537.1356,
+      "expired": false,
+      "candidate": true
+    },
+    "enka6-hd/0079688.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 1790.0843812562528,
+        "Y": 1836.6845398685875
+      },
+      "ms": 432.1051,
+      "expired": false,
+      "candidate": true
+    },
+    "enka6-hd/0103179.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 1761.0471722785903,
+        "Y": 1876.2540522510817
+      },
+      "ms": 526.059,
+      "expired": false,
+      "candidate": true
+    },
+    "enka6-hd/0143885.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 1624.1593724195707,
+        "Y": 1814.6599343954197
+      },
+      "ms": 447.7553,
+      "expired": false,
+      "candidate": true
+    },
+    "enka6-hd/0174254.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 1651.1927724829454,
+        "Y": 1847.1801110668098
+      },
+      "ms": 449.7973,
+      "expired": false,
+      "candidate": true
+    },
+    "enka13-hd/0022673.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 1851.6785075181954,
+        "Y": 2175.555273143851
+      },
+      "ms": 378.8338,
+      "expired": false,
+      "candidate": true
+    },
+    "enka13-hd/0055269.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 1920.2513841735433,
+        "Y": 2254.1126314462135
+      },
+      "ms": 397.2133,
+      "expired": false,
+      "candidate": true
+    },
+    "enka13-hd/0059819.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 1930.921200650412,
+        "Y": 2285.9049375924906
+      },
+      "ms": 367.3976,
+      "expired": false,
+      "candidate": true
+    },
+    "enka13-hd/0082868.png": {
+      "map": null,
+      "position": null,
+      "ms": 1264.8505,
+      "expired": true,
+      "candidate": true
+    },
+    "enka13-hd/0105796.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 1855.9896297989026,
+        "Y": 2259.8318483486814
+      },
+      "ms": 383.1948,
+      "expired": false,
+      "candidate": true
+    },
+    "enka13-hd/0135827.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 1784.2855051766726,
+        "Y": 2249.3529535534835
+      },
+      "ms": 411.7916,
+      "expired": false,
+      "candidate": true
+    },
+    "chasm12-hd/0013614.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1507.168286615335,
+        "Y": 1085.065045936699
+      },
+      "ms": 430.0345,
+      "expired": false,
+      "candidate": true
+    },
+    "chasm12-hd/0077147.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1343.208467440117,
+        "Y": 1150.5745505160457
+      },
+      "ms": 490.767,
+      "expired": false,
+      "candidate": true
+    },
+    "chasm12-hd/0137697.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1264.8546366464225,
+        "Y": 1283.711592944797
+      },
+      "ms": 497.4042,
+      "expired": false,
+      "candidate": true
+    },
+    "chasm12-hd/0241568.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 998.8181649869261,
+        "Y": 1261.6307379584246
+      },
+      "ms": 440.3371,
+      "expired": false,
+      "candidate": true
+    },
+    "chasm12-hd/0281310.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1022.2665599529643,
+        "Y": 1366.3518755577263
+      },
+      "ms": 460.7931,
+      "expired": false,
+      "candidate": true
+    },
+    "chasm12-hd/0338642.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 976.6723762043387,
+        "Y": 1213.6415530726601
+      },
+      "ms": 467.5029,
+      "expired": false,
+      "candidate": true
+    },
+    "chasm20-hd/0015567.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1190.4627321921023,
+        "Y": 1688.161944181897
+      },
+      "ms": 425.6974,
+      "expired": false,
+      "candidate": true
+    },
+    "chasm20-hd/0037108.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1053.766589704341,
+        "Y": 1666.8395818085187
+      },
+      "ms": 327.5771,
+      "expired": false,
+      "candidate": true
+    },
+    "chasm20-hd/0085407.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 927.3999197005214,
+        "Y": 1680.524134726159
+      },
+      "ms": 341.0817,
+      "expired": false,
+      "candidate": true
+    },
+    "chasm20-hd/0105454.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 902.3102633332715,
+        "Y": 1599.538228262915
+      },
+      "ms": 414.3724,
+      "expired": false,
+      "candidate": true
+    },
+    "chasm20-hd/0142813.png": {
+      "map": null,
+      "position": null,
+      "ms": 1.4819,
+      "expired": false,
+      "candidate": null
+    },
+    "chasm20-hd/0170704.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 686.1279351443181,
+        "Y": 1688.6949074498946
+      },
+      "ms": 445.785,
+      "expired": false,
+      "candidate": true
+    },
+    "sea7/0024130.png": {
+      "map": "SeaOfBygoneEras",
+      "position": {
+        "X": 1618.9660111990652,
+        "Y": 1543.640438028261
+      },
+      "ms": 458.8676,
+      "expired": false,
+      "candidate": true
+    },
+    "sea7/0056391.png": {
+      "map": "SeaOfBygoneEras",
+      "position": {
+        "X": 1550.4756521135714,
+        "Y": 1500.686946107407
+      },
+      "ms": 348.9354,
+      "expired": false,
+      "candidate": true
+    },
+    "sea7/0116693.png": {
+      "map": "SeaOfBygoneEras",
+      "position": {
+        "X": 1610.067630776542,
+        "Y": 1443.7859500231004
+      },
+      "ms": 319.9967,
+      "expired": false,
+      "candidate": true
+    },
+    "sea7/0159389.png": {
+      "map": "SeaOfBygoneEras",
+      "position": {
+        "X": 1677.813092232925,
+        "Y": 1432.2315854495928
+      },
+      "ms": 268.5995,
+      "expired": false,
+      "candidate": true
+    },
+    "sea7/0195228.png": {
+      "map": "SeaOfBygoneEras",
+      "position": {
+        "X": 1748.522858238418,
+        "Y": 1453.7048420596554
+      },
+      "ms": 314.5519,
+      "expired": false,
+      "candidate": true
+    },
+    "sea7/0245385.png": {
+      "map": "SeaOfBygoneEras",
+      "position": {
+        "X": 1853.0705511363842,
+        "Y": 1534.029508161755
+      },
+      "ms": 369.4454,
+      "expired": false,
+      "candidate": true
+    },
+    "sea9/0042525.png": {
+      "map": "SeaOfBygoneEras",
+      "position": {
+        "X": 2281.729693205058,
+        "Y": 1693.7242968532594
+      },
+      "ms": 392.8708,
+      "expired": false,
+      "candidate": true
+    },
+    "sea9/0159167.png": {
+      "map": "SeaOfBygoneEras",
+      "position": {
+        "X": 2344.379701146973,
+        "Y": 1707.0808303506155
+      },
+      "ms": 465.0018,
+      "expired": false,
+      "candidate": true
+    },
+    "sea9/0263145.png": {
+      "map": "SeaOfBygoneEras",
+      "position": {
+        "X": 2269.589559505752,
+        "Y": 1751.492806193403
+      },
+      "ms": 316.4073,
+      "expired": false,
+      "candidate": true
+    },
+    "sea9/0396786.png": {
+      "map": "SeaOfBygoneEras",
+      "position": {
+        "X": 2292.7926021187745,
+        "Y": 1760.1684931061316
+      },
+      "ms": 319.3119,
+      "expired": false,
+      "candidate": true
+    },
+    "sea9/0459037.png": {
+      "map": "SeaOfBygoneEras",
+      "position": {
+        "X": 2241.4973405604483,
+        "Y": 1797.3141615659656
+      },
+      "ms": 303.4779,
+      "expired": false,
+      "candidate": true
+    },
+    "sea9/0507610.png": {
+      "map": "SeaOfBygoneEras",
+      "position": {
+        "X": 2271.7727937226628,
+        "Y": 1724.915173662811
+      },
+      "ms": 340.8566,
+      "expired": false,
+      "candidate": true
+    },
+    "temple/0043670.png": {
+      "map": "TempleOfSpace",
+      "position": {
+        "X": 1622.5867191157781,
+        "Y": 2027.8530543286538
+      },
+      "ms": 185.6999,
+      "expired": false,
+      "candidate": true
+    },
+    "temple/0086175.png": {
+      "map": "TempleOfSpace",
+      "position": {
+        "X": 1580.1341501312777,
+        "Y": 1988.644086791498
+      },
+      "ms": 256.9478,
+      "expired": false,
+      "candidate": true
+    },
+    "temple/0157767.png": {
+      "map": null,
+      "position": null,
+      "ms": 3.0966,
+      "expired": false,
+      "candidate": null
+    },
+    "temple/0175878.png": {
+      "map": null,
+      "position": null,
+      "ms": 3.486,
+      "expired": false,
+      "candidate": null
+    },
+    "temple/0259857.png": {
+      "map": "TempleOfSpace",
+      "position": {
+        "X": 1684.102531306556,
+        "Y": 1918.5407883223156
+      },
+      "ms": 237.0411,
+      "expired": false,
+      "candidate": true
+    },
+    "temple/0303103.png": {
+      "map": "TempleOfSpace",
+      "position": {
+        "X": 1674.6724862076721,
+        "Y": 1823.7995937624073
+      },
+      "ms": 376.0502,
+      "expired": false,
+      "candidate": true
+    },
+    "temple/0320281.png": {
+      "map": null,
+      "position": null,
+      "ms": 602.4901,
+      "expired": false,
+      "candidate": true
+    },
+    "temple/0390700.png": {
+      "map": null,
+      "position": null,
+      "ms": 562.4519,
+      "expired": false,
+      "candidate": true
+    },
+    "temple/0440011.png": {
+      "map": null,
+      "position": null,
+      "ms": 0.1931,
+      "expired": false,
+      "candidate": null
+    },
+    "temple/0484752.png": {
+      "map": null,
+      "position": null,
+      "ms": 478.8749,
+      "expired": false,
+      "candidate": null
+    },
+    "moon-pao/0072169.png": {
+      "map": "MoonCanon",
+      "position": {
+        "X": 12841.032965611455,
+        "Y": 7022.580649897105
+      },
+      "ms": 102.1436,
+      "expired": false,
+      "candidate": true
+    },
+    "moon-pao/0086095.png": {
+      "map": "MoonCanon",
+      "position": {
+        "X": 12855.013273885497,
+        "Y": 7084.731658551025
+      },
+      "ms": 332.3958,
+      "expired": false,
+      "candidate": true
+    },
+    "moon-pao/0171333.png": {
+      "map": "MoonCanon",
+      "position": {
+        "X": 12791.698255067657,
+        "Y": 7202.239528586545
+      },
+      "ms": 139.2472,
+      "expired": false,
+      "candidate": true
+    },
+    "moon-pao/0210332.png": {
+      "map": null,
+      "position": null,
+      "ms": 611.7587,
+      "expired": false,
+      "candidate": true
+    },
+    "moon-pao/0256386.png": {
+      "map": "MoonCanon",
+      "position": {
+        "X": 12825.047352206122,
+        "Y": 7231.9505926494
+      },
+      "ms": 149.0377,
+      "expired": false,
+      "candidate": true
+    },
+    "moon-pao/0298411.png": {
+      "map": "MoonCanon",
+      "position": {
+        "X": 12463.738450955982,
+        "Y": 6288.09649043004
+      },
+      "ms": 206.7425,
+      "expired": false,
+      "candidate": true
+    },
+    "moon-pao/0364723.png": {
+      "map": null,
+      "position": null,
+      "ms": 599.7821,
+      "expired": false,
+      "candidate": true
+    },
+    "moon-pao/0396657.png": {
+      "map": null,
+      "position": null,
+      "ms": 712.0175,
+      "expired": false,
+      "candidate": true
+    },
+    "moon-pao/0465195.png": {
+      "map": "MoonCanon",
+      "position": {
+        "X": 12310.016821780058,
+        "Y": 6288.346123363542
+      },
+      "ms": 144.3469,
+      "expired": false,
+      "candidate": true
+    },
+    "moon-pao/0501062.png": {
+      "map": "MoonCanon",
+      "position": {
+        "X": 12399.026861527564,
+        "Y": 6292.405846215579
+      },
+      "ms": 194.5123,
+      "expired": false,
+      "candidate": true
+    },
+    "moon-dark/0067517.png": {
+      "map": null,
+      "position": null,
+      "ms": 9.1393,
+      "expired": false,
+      "candidate": null
+    },
+    "moon-dark/0075798.png": {
+      "map": null,
+      "position": null,
+      "ms": 5.4921,
+      "expired": false,
+      "candidate": null
+    },
+    "moon-dark/0102608.png": {
+      "map": null,
+      "position": null,
+      "ms": 612.0008,
+      "expired": false,
+      "candidate": null
+    },
+    "moon-dark/0159828.png": {
+      "map": null,
+      "position": null,
+      "ms": 7.9407,
+      "expired": false,
+      "candidate": null
+    },
+    "moon-dark/0193765.png": {
+      "map": null,
+      "position": null,
+      "ms": 3.0266,
+      "expired": false,
+      "candidate": null
+    },
+    "moon-dark/0211537.png": {
+      "map": null,
+      "position": null,
+      "ms": 0.1321,
+      "expired": false,
+      "candidate": null
+    },
+    "moon-dark/0243934.png": {
+      "map": null,
+      "position": null,
+      "ms": 535.0091,
+      "expired": false,
+      "candidate": null
+    },
+    "moon-dark/0282725.png": {
+      "map": null,
+      "position": null,
+      "ms": 6.9251,
+      "expired": false,
+      "candidate": null
+    },
+    "moon-dark/0317214.png": {
+      "map": null,
+      "position": null,
+      "ms": 275.8652,
+      "expired": false,
+      "candidate": null
+    },
+    "moon-dark/0351332.png": {
+      "map": null,
+      "position": null,
+      "ms": 557.2749,
+      "expired": false,
+      "candidate": null
+    },
+    "skyfire/0045307.png": {
+      "map": "Teyvat/LayeredMap_3510401",
+      "position": {
+        "X": 416.5848040394452,
+        "Y": 1072.3715472116166
+      },
+      "ms": 72.8862,
+      "expired": false,
+      "candidate": true
+    },
+    "skyfire/0092988.png": {
+      "map": null,
+      "position": null,
+      "ms": 323.9358,
+      "expired": false,
+      "candidate": true
+    },
+    "skyfire/0107728.png": {
+      "map": "Teyvat/LayeredMap_3510401",
+      "position": {
+        "X": 305.07777258432543,
+        "Y": 644.0169193292987
+      },
+      "ms": 60.5631,
+      "expired": false,
+      "candidate": true
+    },
+    "skyfire/0139057.png": {
+      "map": "Teyvat/LayeredMap_3510401",
+      "position": {
+        "X": 225.9716762725676,
+        "Y": 529.7164251540262
+      },
+      "ms": 73.4335,
+      "expired": false,
+      "candidate": true
+    },
+    "skyfire/0176625.png": {
+      "map": null,
+      "position": null,
+      "ms": 3.238,
+      "expired": false,
+      "candidate": null
+    },
+    "skyfire/0201377.png": {
+      "map": "Teyvat/LayeredMap_3510401",
+      "position": {
+        "X": 643.0022145888746,
+        "Y": 376.1758016493994
+      },
+      "ms": 98.774,
+      "expired": false,
+      "candidate": true
+    },
+    "skyfire/0252772.png": {
+      "map": null,
+      "position": null,
+      "ms": 377.4305,
+      "expired": false,
+      "candidate": null
+    },
+    "skyfire/0258408.png": {
+      "map": null,
+      "position": null,
+      "ms": 306.8183,
+      "expired": false,
+      "candidate": null
+    },
+    "skyfire/0296733.png": {
+      "map": null,
+      "position": null,
+      "ms": 7.5086,
+      "expired": false,
+      "candidate": false
+    },
+    "skyfire/0344269.png": {
+      "map": "Teyvat/LayeredMap_3510401",
+      "position": {
+        "X": 501.3647826073497,
+        "Y": 338.73954681875693
+      },
+      "ms": 84.8137,
+      "expired": false,
+      "candidate": true
+    },
+    "distribution/0028935.png": {
+      "map": "AncientSacredMountain",
+      "position": {
+        "X": 1856.405906937159,
+        "Y": 1857.083071672003
+      },
+      "ms": 245.4603,
+      "expired": false,
+      "candidate": true
+    },
+    "distribution/0058074.png": {
+      "map": "AncientSacredMountain",
+      "position": {
+        "X": 1939.462062155801,
+        "Y": 1778.9233431377054
+      },
+      "ms": 616.2674,
+      "expired": false,
+      "candidate": true
+    },
+    "distribution/0085543.png": {
+      "map": "AncientSacredMountain",
+      "position": {
+        "X": 1960.7345793166526,
+        "Y": 1842.9014294014858
+      },
+      "ms": 169.1483,
+      "expired": false,
+      "candidate": true
+    },
+    "distribution/0122975.png": {
+      "map": "AncientSacredMountain",
+      "position": {
+        "X": 1852.41911457452,
+        "Y": 1885.9732550696053
+      },
+      "ms": 238.4166,
+      "expired": false,
+      "candidate": true
+    },
+    "distribution/0137778.png": {
+      "map": "AncientSacredMountain",
+      "position": {
+        "X": 1850.381311682141,
+        "Y": 1891.1870451343334
+      },
+      "ms": 274.6073,
+      "expired": false,
+      "candidate": true
+    },
+    "distribution/0175669.png": {
+      "map": "AncientSacredMountain",
+      "position": {
+        "X": 1849.4059301925506,
+        "Y": 1877.2462420983006
+      },
+      "ms": 262.6001,
+      "expired": false,
+      "candidate": true
+    },
+    "distribution/0208944.png": {
+      "map": "AncientSacredMountain",
+      "position": {
+        "X": 1773.250363410639,
+        "Y": 1826.2483269951515
+      },
+      "ms": 252.1291,
+      "expired": false,
+      "candidate": true
+    },
+    "distribution/0232367.png": {
+      "map": "AncientSacredMountain",
+      "position": {
+        "X": 1755.4937534163869,
+        "Y": 1813.3960955347954
+      },
+      "ms": 228.3793,
+      "expired": false,
+      "candidate": true
+    },
+    "distribution/0247686.png": {
+      "map": "AncientSacredMountain",
+      "position": {
+        "X": 1757.802457068006,
+        "Y": 1835.5989848479107
+      },
+      "ms": 247.9409,
+      "expired": false,
+      "candidate": true
+    },
+    "distribution/0269331.png": {
+      "map": null,
+      "position": null,
+      "ms": 2.8276,
+      "expired": false,
+      "candidate": null
+    },
+    "platform/0054363.png": {
+      "map": null,
+      "position": null,
+      "ms": 679.1204,
+      "expired": false,
+      "candidate": true
+    },
+    "platform/0066074.png": {
+      "map": null,
+      "position": null,
+      "ms": 669.8745,
+      "expired": false,
+      "candidate": false
+    },
+    "platform/0105172.png": {
+      "map": null,
+      "position": null,
+      "ms": 7.0326,
+      "expired": false,
+      "candidate": false
+    },
+    "platform/0148776.png": {
+      "map": "AncientSacredMountain/-1",
+      "position": {
+        "X": 2484.332531068344,
+        "Y": 1788.4767279357206
+      },
+      "ms": 279.4071,
+      "expired": false,
+      "candidate": true
+    },
+    "platform/0179042.png": {
+      "map": "AncientSacredMountain/-1",
+      "position": {
+        "X": 2494.0369295572145,
+        "Y": 1794.3971770971516
+      },
+      "ms": 364.8031,
+      "expired": false,
+      "candidate": true
+    },
+    "platform/0189378.png": {
+      "map": null,
+      "position": null,
+      "ms": 704.3473,
+      "expired": false,
+      "candidate": false
+    },
+    "platform/0238622.png": {
+      "map": null,
+      "position": null,
+      "ms": 657.4857,
+      "expired": false,
+      "candidate": false
+    },
+    "platform/0252786.png": {
+      "map": null,
+      "position": null,
+      "ms": 802.3964,
+      "expired": false,
+      "candidate": false
+    },
+    "remnants/0064728.png": {
+      "map": null,
+      "position": null,
+      "ms": 2.8728,
+      "expired": false,
+      "candidate": null
+    },
+    "remnants/0615109.png": {
+      "map": null,
+      "position": null,
+      "ms": 3.4742,
+      "expired": false,
+      "candidate": null
+    },
+    "remnants/0684335.png": {
+      "map": null,
+      "position": null,
+      "ms": 3.0969,
+      "expired": false,
+      "candidate": null
+    },
+    "caesareum/0022548.png": {
+      "map": "SeaOfBygoneEras",
+      "position": {
+        "X": 1527.7624230226734,
+        "Y": 1563.9258510317272
+      },
+      "ms": 70.5423,
+      "expired": false,
+      "candidate": true
+    },
+    "caesareum/0022609.png": {
+      "map": "SeaOfBygoneEras",
+      "position": {
+        "X": 1526.5875227383617,
+        "Y": 1565.4920784654703
+      },
+      "ms": 43.233,
+      "expired": false,
+      "candidate": true
+    },
+    "caesareum/0040370.png": {
+      "map": null,
+      "position": null,
+      "ms": 269.0585,
+      "expired": false,
+      "candidate": false
+    },
+    "caesareum/0041744.png": {
+      "map": null,
+      "position": null,
+      "ms": 164.1431,
+      "expired": false,
+      "candidate": false
+    },
+    "caesareum/0041975.png": {
+      "map": null,
+      "position": null,
+      "ms": 177.3781,
+      "expired": false,
+      "candidate": false
+    },
+    "caesareum/0043528.png": {
+      "map": null,
+      "position": null,
+      "ms": 243.2507,
+      "expired": false,
+      "candidate": true
+    },
+    "caesareum/0043570.png": {
+      "map": "SeaOfBygoneEras/-1",
+      "position": {
+        "X": 1413.7609529218635,
+        "Y": 1701.365952156155
+      },
+      "ms": 138.5637,
+      "expired": false,
+      "candidate": true
+    },
+    "caesareum/0044514.png": {
+      "map": "SeaOfBygoneEras/-1",
+      "position": {
+        "X": 1408.9921155649126,
+        "Y": 1708.111125995016
+      },
+      "ms": 85.4236,
+      "expired": false,
+      "candidate": true
+    },
+    "caesareum/0046082.png": {
+      "map": null,
+      "position": null,
+      "ms": 310.0686,
+      "expired": false,
+      "candidate": false
+    },
+    "anticus/0043269.png": {
+      "map": "SeaOfBygoneEras/-1",
+      "position": {
+        "X": 1524.4108495377864,
+        "Y": 1315.0124009394758
+      },
+      "ms": 62.1308,
+      "expired": false,
+      "candidate": true
+    },
+    "anticus/0044868.png": {
+      "map": "SeaOfBygoneEras/-1",
+      "position": {
+        "X": 1524.2170120054352,
+        "Y": 1315.0342104931378
+      },
+      "ms": 106.526,
+      "expired": false,
+      "candidate": true
+    },
+    "anticus/0045620.png": {
+      "map": "SeaOfBygoneEras/-1",
+      "position": {
+        "X": 1521.748819415039,
+        "Y": 1314.3626413182094
+      },
+      "ms": 163.7058,
+      "expired": false,
+      "candidate": true
+    },
+    "anticus/0048841.png": {
+      "map": "SeaOfBygoneEras/-1",
+      "position": {
+        "X": 1511.4237593045796,
+        "Y": 1311.6721986899702
+      },
+      "ms": 70.9291,
+      "expired": false,
+      "candidate": true
+    },
+    "anticus/0050458.png": {
+      "map": null,
+      "position": null,
+      "ms": 13.3343,
+      "expired": false,
+      "candidate": false
+    },
+    "anticus/0052115.png": {
+      "map": null,
+      "position": null,
+      "ms": 253.2829,
+      "expired": false,
+      "candidate": true
+    },
+    "anticus/0052991.png": {
+      "map": null,
+      "position": null,
+      "ms": 216.3391,
+      "expired": false,
+      "candidate": false
+    },
+    "anticus/0055851.png": {
+      "map": null,
+      "position": null,
+      "ms": 91.0182,
+      "expired": false,
+      "candidate": false
+    },
+    "port-switch/0019932.png": {
+      "map": "SeaOfBygoneEras/-1",
+      "position": {
+        "X": 1493.503258071833,
+        "Y": 1303.7186782092265
+      },
+      "ms": 185.9259,
+      "expired": false,
+      "candidate": true
+    },
+    "port-switch/0025619.png": {
+      "map": "SeaOfBygoneEras/-1",
+      "position": {
+        "X": 1465.5912070619352,
+        "Y": 1337.7051212731387
+      },
+      "ms": 177.3889,
+      "expired": false,
+      "candidate": true
+    },
+    "port-switch/0033954.png": {
+      "map": "SeaOfBygoneEras/-1",
+      "position": {
+        "X": 1477.0351609185573,
+        "Y": 1395.078805782628
+      },
+      "ms": 145.9661,
+      "expired": false,
+      "candidate": true
+    },
+    "port-switch/0039521.png": {
+      "map": null,
+      "position": null,
+      "ms": 3.3576,
+      "expired": false,
+      "candidate": null
+    },
+    "port-switch/0046588.png": {
+      "map": "SeaOfBygoneEras/-1",
+      "position": {
+        "X": 1491.7228683413407,
+        "Y": 1303.2605494161999
+      },
+      "ms": 315.8829,
+      "expired": false,
+      "candidate": true
+    },
+    "port-switch/0049572.png": {
+      "map": "SeaOfBygoneEras/-1",
+      "position": {
+        "X": 1492.3371551351288,
+        "Y": 1305.3918889280353
+      },
+      "ms": 265.021,
+      "expired": false,
+      "candidate": true
+    },
+    "port-switch/0058763.png": {
+      "map": "SeaOfBygoneEras/-1",
+      "position": {
+        "X": 1535.6266144533247,
+        "Y": 1310.6772346876326
+      },
+      "ms": 275.6223,
+      "expired": false,
+      "candidate": true
+    },
+    "port-switch/0062168.png": {
+      "map": "SeaOfBygoneEras/-1",
+      "position": {
+        "X": 1535.0011048357328,
+        "Y": 1318.9748792399855
+      },
+      "ms": 231.9485,
+      "expired": false,
+      "candidate": true
+    },
+    "port-switch/0071178.png": {
+      "map": "SeaOfBygoneEras/-1",
+      "position": {
+        "X": 1554.455108911312,
+        "Y": 1320.9637983438772
+      },
+      "ms": 328.2513,
+      "expired": false,
+      "candidate": true
+    },
+    "port-switch/0073364.png": {
+      "map": "SeaOfBygoneEras/-2",
+      "position": {
+        "X": 1559.0120619166373,
+        "Y": 1323.069074648373
+      },
+      "ms": 151.347,
+      "expired": false,
+      "candidate": true
+    },
+    "port-switch/0075134.png": {
+      "map": "SeaOfBygoneEras/-2",
+      "position": {
+        "X": 1574.779461686147,
+        "Y": 1324.178666801913
+      },
+      "ms": 134.8382,
+      "expired": false,
+      "candidate": true
+    },
+    "port-switch/0075953.png": {
+      "map": "SeaOfBygoneEras/-2",
+      "position": {
+        "X": 1580.69436108251,
+        "Y": 1324.4543043149276
+      },
+      "ms": 140.0624,
+      "expired": false,
+      "candidate": true
+    },
+    "port-switch/0078517.png": {
+      "map": "SeaOfBygoneEras/-2",
+      "position": {
+        "X": 1598.6234372050262,
+        "Y": 1335.3477873585302
+      },
+      "ms": 156.6057,
+      "expired": false,
+      "candidate": true
+    },
+    "port-switch/0080288.png": {
+      "map": "SeaOfBygoneEras/-2",
+      "position": {
+        "X": 1613.8958746658973,
+        "Y": 1343.254251308456
+      },
+      "ms": 133.3893,
+      "expired": false,
+      "candidate": true
+    },
+    "port-switch/0082834.png": {
+      "map": "SeaOfBygoneEras/-2",
+      "position": {
+        "X": 1635.1895575588655,
+        "Y": 1339.034545078949
+      },
+      "ms": 207.3219,
+      "expired": false,
+      "candidate": true
+    },
+    "port-switch/0084259.png": {
+      "map": "SeaOfBygoneEras/-2",
+      "position": {
+        "X": 1646.7708376639007,
+        "Y": 1336.0894519387746
+      },
+      "ms": 167.6557,
+      "expired": false,
+      "candidate": true
+    },
+    "port-switch/0087773.png": {
+      "map": "SeaOfBygoneEras/-2",
+      "position": {
+        "X": 1668.7199005443217,
+        "Y": 1330.8677080832815
+      },
+      "ms": 49.7747,
+      "expired": false,
+      "candidate": true
+    },
+    "port-switch/0089698.png": {
+      "map": null,
+      "position": null,
+      "ms": 6.6485,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-mond/0015400.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 33969.83545153378,
+        "Y": 20869.30724494822
+      },
+      "ms": 135.5831,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-mond/0029986.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 34009.04983679041,
+        "Y": 20872.11970541142
+      },
+      "ms": 123.5701,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-mond/0034684.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 34070.7712962573,
+        "Y": 20864.418421974773
+      },
+      "ms": 100.6418,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-mond/0055933.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 33932.16079898178,
+        "Y": 20858.248509489134
+      },
+      "ms": 113.2601,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-mond/0060632.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 33928.469453505066,
+        "Y": 20856.444689195374
+      },
+      "ms": 118.8748,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-mond/0084210.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 33675.99255267939,
+        "Y": 20963.60477235779
+      },
+      "ms": 123.1813,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-mond/0086594.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 33650.33144221232,
+        "Y": 20973.53715667482
+      },
+      "ms": 103.6862,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-mond/0099816.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 33558.036476030116,
+        "Y": 21023.21650775659
+      },
+      "ms": 101.5719,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-mond/0125932.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 33639.58103715557,
+        "Y": 21090.856852629124
+      },
+      "ms": 107.0097,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-mond/0131851.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 33685.28310233613,
+        "Y": 21140.145515785433
+      },
+      "ms": 123.6707,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-mond/0142589.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 33762.07616537213,
+        "Y": 21217.216859929253
+      },
+      "ms": 125.0608,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-mond/0167229.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 33798.6563048429,
+        "Y": 21265.588971109442
+      },
+      "ms": 100.7381,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-mond/0180059.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 33775.68002869545,
+        "Y": 21341.73240223912
+      },
+      "ms": 123.4424,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-mond/0187765.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 33745.782153309534,
+        "Y": 21345.576943110413
+      },
+      "ms": 101.492,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-mond/0205079.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 33575.5610986828,
+        "Y": 21305.248965476723
+      },
+      "ms": 100.4745,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-mond/0215027.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 33459.81718011238,
+        "Y": 21269.027139626738
+      },
+      "ms": 113.1839,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-mond/0228081.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 33383.82003029266,
+        "Y": 21200.805045312205
+      },
+      "ms": 86.8944,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-mond/0244292.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 33334.89543962521,
+        "Y": 21201.170923415768
+      },
+      "ms": 103.5877,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-chasm/0009539.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1711.5764072644572,
+        "Y": 1067.729766492649
+      },
+      "ms": 448.6948,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-chasm/0075760.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1733.5348254427136,
+        "Y": 1133.74013484247
+      },
+      "ms": 609.5254,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-chasm/0107746.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1738.4348865079355,
+        "Y": 1167.7272856857032
+      },
+      "ms": 495.0838,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-chasm/0132737.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1712.3273329964056,
+        "Y": 1124.9589872255199
+      },
+      "ms": 548.8195,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-chasm/0183228.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1842.7320918832056,
+        "Y": 1150.2030630669235
+      },
+      "ms": 422.0071,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-chasm/0210712.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1848.2843079825186,
+        "Y": 1128.3676498823868
+      },
+      "ms": 416.7811,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-chasm/0259679.png": {
+      "map": null,
+      "position": null,
+      "ms": 9.6619,
+      "expired": false,
+      "candidate": false
+    },
+    "hold-chasm/0327099.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1812.3787011782185,
+        "Y": 1166.9911199889477
+      },
+      "ms": 541.3087,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-chasm/0339171.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1789.3386986693608,
+        "Y": 1186.8149399818635
+      },
+      "ms": 510.3356,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-chasm/0373277.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1736.9266593665438,
+        "Y": 1233.3433240382806
+      },
+      "ms": 428.0943,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-chasm/0419068.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1710.1760852083887,
+        "Y": 1198.5797390957378
+      },
+      "ms": 287.1449,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-chasm/0471265.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1793.917641790819,
+        "Y": 1281.1958636065683
+      },
+      "ms": 442.7943,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-chasm/0501477.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1798.0026186750358,
+        "Y": 1333.5428076613002
+      },
+      "ms": 414.7723,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-chasm/0566140.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1864.160604245509,
+        "Y": 1321.4132345033029
+      },
+      "ms": 396.2483,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-chasm/0603547.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1885.5006535755572,
+        "Y": 1349.4116698730181
+      },
+      "ms": 398.9548,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-chasm/0628555.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1931.3863615799264,
+        "Y": 1374.2385118437664
+      },
+      "ms": 387.3433,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-chasm/0666820.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1949.6142427049858,
+        "Y": 1335.943212080768
+      },
+      "ms": 432.0654,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-chasm/0736412.png": {
+      "map": "TheChasm",
+      "position": {
+        "X": 1931.7781582417738,
+        "Y": 1336.7049140887207
+      },
+      "ms": 394.6178,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-enka/0005579.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 2357.5199762920906,
+        "Y": 1618.31364408444
+      },
+      "ms": 325.9566,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-enka/0009487.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 2350.2842164627746,
+        "Y": 1641.678877999333
+      },
+      "ms": 301.4205,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-enka/0014270.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 2334.775737911767,
+        "Y": 1660.487733730986
+      },
+      "ms": 317.9923,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-enka/0018396.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 2316.976012297336,
+        "Y": 1675.3013791090389
+      },
+      "ms": 411.0461,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-enka/0019961.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 2309.491134523117,
+        "Y": 1679.4548923855411
+      },
+      "ms": 335.0972,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-enka/0025467.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 2281.025383684664,
+        "Y": 1696.7803297604096
+      },
+      "ms": 352.9722,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-enka/0028097.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 2270.4443248561765,
+        "Y": 1704.0686423632285
+      },
+      "ms": 314.9612,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-enka/0031924.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 2268.0564870737094,
+        "Y": 1713.075390268043
+      },
+      "ms": 328.5569,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-enka/0037746.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 2245.0284777745246,
+        "Y": 1697.2460756542735
+      },
+      "ms": 282.8409,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-enka/0039307.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 2241.3423848743046,
+        "Y": 1692.3913959380018
+      },
+      "ms": 269.8789,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-enka/0043434.png": {
+      "map": null,
+      "position": null,
+      "ms": 14.9079,
+      "expired": false,
+      "candidate": false
+    },
+    "hold-enka/0049156.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 2234.9903614448563,
+        "Y": 1677.775243913031
+      },
+      "ms": 275.4417,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-enka/0052395.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 2239.634064431863,
+        "Y": 1685.5222105379198
+      },
+      "ms": 342.7331,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-enka/0056467.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 2250.6997980262295,
+        "Y": 1676.629761177577
+      },
+      "ms": 403.4888,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-enka/0058855.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 2258.2740972047354,
+        "Y": 1661.0775243677117
+      },
+      "ms": 497.922,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-enka/0062770.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 2259.1700861285135,
+        "Y": 1655.0802769880322
+      },
+      "ms": 456.6862,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-enka/0065252.png": {
+      "map": "Enkanomiya",
+      "position": {
+        "X": 2261.872082964027,
+        "Y": 1645.9802780310224
+      },
+      "ms": 185.0431,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-enka/0069262.png": {
+      "map": null,
+      "position": null,
+      "ms": 8.7223,
+      "expired": false,
+      "candidate": false
+    },
+    "hold-moon/0026839.png": {
+      "map": "MoonCanon",
+      "position": {
+        "X": 11807.707320990212,
+        "Y": 5000.050552510016
+      },
+      "ms": 234.2857,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-moon/0049553.png": {
+      "map": "MoonCanon",
+      "position": {
+        "X": 11764.185911052495,
+        "Y": 4966.672773714367
+      },
+      "ms": 223.5081,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-moon/0075150.png": {
+      "map": "MoonCanon",
+      "position": {
+        "X": 11744.959801169625,
+        "Y": 4927.82493919429
+      },
+      "ms": 249.1691,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-moon/0116888.png": {
+      "map": null,
+      "position": null,
+      "ms": 771.9552,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-moon/0132907.png": {
+      "map": null,
+      "position": null,
+      "ms": 552.4637,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-moon/0176251.png": {
+      "map": null,
+      "position": null,
+      "ms": 606.0824,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-moon/0219147.png": {
+      "map": null,
+      "position": null,
+      "ms": 588.2122,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-moon/0244764.png": {
+      "map": null,
+      "position": null,
+      "ms": 117.9144,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-moon/0266962.png": {
+      "map": null,
+      "position": null,
+      "ms": 550.2037,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-moon/0310145.png": {
+      "map": null,
+      "position": null,
+      "ms": 565.6034,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-moon/0347721.png": {
+      "map": null,
+      "position": null,
+      "ms": 684.7916,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-moon/0361922.png": {
+      "map": null,
+      "position": null,
+      "ms": 538.0517,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-moon/0389681.png": {
+      "map": null,
+      "position": null,
+      "ms": 505.7762,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-moon/0450464.png": {
+      "map": null,
+      "position": null,
+      "ms": 6.521,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-moon/0480544.png": {
+      "map": null,
+      "position": null,
+      "ms": 378.2227,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-moon/0486507.png": {
+      "map": "MoonCanon",
+      "position": {
+        "X": 10614.47812268404,
+        "Y": 6503.993172378165
+      },
+      "ms": 403.7214,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-moon/0517898.png": {
+      "map": null,
+      "position": null,
+      "ms": 461.1206,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-moon/0555403.png": {
+      "map": null,
+      "position": null,
+      "ms": 2.5495,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-sumeru/0009349.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 20884.020860485416,
+        "Y": 23337.60407707671
+      },
+      "ms": 290.796,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-sumeru/0044442.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 20735.01116107206,
+        "Y": 23507.962073632032
+      },
+      "ms": 215.4761,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-sumeru/0059255.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 20752.197737388247,
+        "Y": 23547.13640059064
+      },
+      "ms": 201.8537,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-sumeru/0104094.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 20555.70684389155,
+        "Y": 23761.48983838849
+      },
+      "ms": 252.4336,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-sumeru/0113809.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 20519.529259279374,
+        "Y": 23825.931821532795
+      },
+      "ms": 198.4636,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-sumeru/0150182.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 20387.683940421113,
+        "Y": 23895.629719128687
+      },
+      "ms": 243.478,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-sumeru/0171660.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 20396.191841768523,
+        "Y": 23843.998607717804
+      },
+      "ms": 215.2334,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-sumeru/0196928.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 20354.866884243307,
+        "Y": 23851.91736552457
+      },
+      "ms": 233.6556,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-sumeru/0215550.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 20555.164852984788,
+        "Y": 23860.418407910787
+      },
+      "ms": 208.1221,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-sumeru/0237893.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 20736.205193097325,
+        "Y": 23930.335431186166
+      },
+      "ms": 199.1656,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-sumeru/0267177.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 20726.15460752363,
+        "Y": 23938.81859739628
+      },
+      "ms": 216.661,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-sumeru/0308917.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 20596.91329315902,
+        "Y": 24188.378242748957
+      },
+      "ms": 256.8323,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-sumeru/0329652.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 20507.38344431297,
+        "Y": 24089.68420303887
+      },
+      "ms": 202.9298,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-sumeru/0350965.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 20512.8180748713,
+        "Y": 24092.206428507754
+      },
+      "ms": 243.3385,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-sumeru/0366650.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 20424.59985384849,
+        "Y": 24269.96465964391
+      },
+      "ms": 219.8698,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-sumeru/0407479.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 20570.858689216115,
+        "Y": 24408.6033827843
+      },
+      "ms": 212.9986,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-sumeru/0421960.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 20562.09049809767,
+        "Y": 24347.22396752515
+      },
+      "ms": 178.6336,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-sumeru/0461816.png": {
+      "map": null,
+      "position": null,
+      "ms": 3.854,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-font/0042266.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 23618.467325324447,
+        "Y": 20211.861253557516
+      },
+      "ms": 322.6203,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-font/0079578.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 23657.536479425202,
+        "Y": 20198.918464058654
+      },
+      "ms": 314.7313,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-font/0117202.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 23720.943571339307,
+        "Y": 20166.161692316567
+      },
+      "ms": 232.6826,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-font/0135088.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 23780.36610461239,
+        "Y": 20254.510257326863
+      },
+      "ms": 222.985,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-font/0180022.png": {
+      "map": null,
+      "position": null,
+      "ms": 838.7549,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-font/0256633.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 24155.534002960725,
+        "Y": 20247.243747437577
+      },
+      "ms": 188.5853,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-font/0281102.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 24013.032255575334,
+        "Y": 19882.02347255873
+      },
+      "ms": 411.2966,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-font/0341420.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 23863.543042608802,
+        "Y": 19866.2020019942
+      },
+      "ms": 228.8803,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-font/0345794.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 23863.29274472073,
+        "Y": 19866.238932915145
+      },
+      "ms": 183.5807,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-font/0405507.png": {
+      "map": "Teyvat/LayeredMap_3330301",
+      "position": {
+        "X": 253.54346134418532,
+        "Y": 236.0081841203507
+      },
+      "ms": 144.6204,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-font/0466114.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 24063.37110246333,
+        "Y": 19919.975975289235
+      },
+      "ms": 397.909,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-font/0502882.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 24088.98224595906,
+        "Y": 19916.390460117957
+      },
+      "ms": 220.2635,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-font/0533104.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 24044.240434443487,
+        "Y": 19835.730073225932
+      },
+      "ms": 404.8228,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-font/0557899.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 24238.726704305456,
+        "Y": 19663.657989576583
+      },
+      "ms": 188.3541,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-font/0637577.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 24260.37973472552,
+        "Y": 20063.240536774487
+      },
+      "ms": 163.6484,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-font/0658204.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 24311.01498802838,
+        "Y": 20111.50155923016
+      },
+      "ms": 223.1313,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-font/0692686.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 24268.227187451008,
+        "Y": 19888.9144982525
+      },
+      "ms": 164.289,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-font/0741226.png": {
+      "map": "Teyvat",
+      "position": {
+        "X": 24396.232172356937,
+        "Y": 19515.862434912655
+      },
+      "ms": 243.3988,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-palace/0008284.png": {
+      "map": "SeaOfBygoneEras/-1",
+      "position": {
+        "X": 1285.3144169137938,
+        "Y": 1657.899103059271
+      },
+      "ms": 484.5072,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-palace/0018872.png": {
+      "map": null,
+      "position": null,
+      "ms": 8.9917,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-palace/0027215.png": {
+      "map": "SeaOfBygoneEras",
+      "position": {
+        "X": 1595.5383020201525,
+        "Y": 1616.3181808164616
+      },
+      "ms": 387.2832,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-palace/0037635.png": {
+      "map": "SeaOfBygoneEras/-1",
+      "position": {
+        "X": 1580.8192539679694,
+        "Y": 1702.0701775170126
+      },
+      "ms": 134.0222,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-palace/0044317.png": {
+      "map": null,
+      "position": null,
+      "ms": 1223.4425,
+      "expired": true,
+      "candidate": false
+    },
+    "hold-palace/0055944.png": {
+      "map": "SeaOfBygoneEras/-1",
+      "position": {
+        "X": 1544.6069069454427,
+        "Y": 1782.1332604313689
+      },
+      "ms": 179.4786,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-palace/0062444.png": {
+      "map": null,
+      "position": null,
+      "ms": 3.6522,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-palace/0073948.png": {
+      "map": "SeaOfBygoneEras",
+      "position": {
+        "X": 1585.6497134477643,
+        "Y": 1610.5013606388413
+      },
+      "ms": 420.6235,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-palace/0083931.png": {
+      "map": "SeaOfBygoneEras",
+      "position": {
+        "X": 1531.5357286847263,
+        "Y": 1634.2850325198617
+      },
+      "ms": 331.3568,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-palace/0093643.png": {
+      "map": "SeaOfBygoneEras",
+      "position": {
+        "X": 1510.9720842930167,
+        "Y": 1620.3377682392083
+      },
+      "ms": 411.4524,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-palace/0102829.png": {
+      "map": "SeaOfBygoneEras",
+      "position": {
+        "X": 1495.4700033403674,
+        "Y": 1628.538851126292
+      },
+      "ms": 294.5705,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-palace/0111834.png": {
+      "map": null,
+      "position": null,
+      "ms": 0.8152,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-palace/0120209.png": {
+      "map": "SeaOfBygoneEras/-1",
+      "position": {
+        "X": 1405.9602075767289,
+        "Y": 1721.5119374484227
+      },
+      "ms": 287.4971,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-palace/0130752.png": {
+      "map": "SeaOfBygoneEras/-1",
+      "position": {
+        "X": 1414.9561514581292,
+        "Y": 1747.0644542257528
+      },
+      "ms": 310.4644,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-palace/0140413.png": {
+      "map": null,
+      "position": null,
+      "ms": 886.9468,
+      "expired": false,
+      "candidate": false
+    },
+    "hold-palace/0147820.png": {
+      "map": null,
+      "position": null,
+      "ms": 952.3473,
+      "expired": false,
+      "candidate": false
+    },
+    "hold-palace/0154851.png": {
+      "map": null,
+      "position": null,
+      "ms": 1203.1317,
+      "expired": true,
+      "candidate": false
+    },
+    "hold-palace/0165340.png": {
+      "map": null,
+      "position": null,
+      "ms": 283.2928,
+      "expired": false,
+      "candidate": false
+    },
+    "hold-platform/0032533.png": {
+      "map": null,
+      "position": null,
+      "ms": 507.1615,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-platform/0060646.png": {
+      "map": "AncientSacredMountain/-1",
+      "position": {
+        "X": 2374.268513448281,
+        "Y": 1507.1892442234646
+      },
+      "ms": 120.5009,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-platform/0081554.png": {
+      "map": null,
+      "position": null,
+      "ms": 333.9624,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-platform/0130895.png": {
+      "map": "AncientSacredMountain/-1",
+      "position": {
+        "X": 2353.824094000015,
+        "Y": 1417.6680105211726
+      },
+      "ms": 247.8007,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-platform/0146929.png": {
+      "map": null,
+      "position": null,
+      "ms": 6.2305,
+      "expired": false,
+      "candidate": false
+    },
+    "hold-platform/0179538.png": {
+      "map": "AncientSacredMountain/-1",
+      "position": {
+        "X": 2391.880175247237,
+        "Y": 1434.817397646693
+      },
+      "ms": 111.739,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-platform/0233854.png": {
+      "map": "AncientSacredMountain/-1",
+      "position": {
+        "X": 2505.5140796051815,
+        "Y": 1534.9042388312528
+      },
+      "ms": 213.5318,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-platform/0257763.png": {
+      "map": "AncientSacredMountain/-1",
+      "position": {
+        "X": 2575.017976795292,
+        "Y": 1616.6530122850716
+      },
+      "ms": 129.1817,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-platform/0286455.png": {
+      "map": null,
+      "position": null,
+      "ms": 567.666,
+      "expired": false,
+      "candidate": false
+    },
+    "hold-platform/0323713.png": {
+      "map": "AncientSacredMountain/-1",
+      "position": {
+        "X": 2568.5052865381836,
+        "Y": 1556.284616775918
+      },
+      "ms": 127.69,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-platform/0346484.png": {
+      "map": "AncientSacredMountain/-1",
+      "position": {
+        "X": 2604.0281645184123,
+        "Y": 1544.8579329711795
+      },
+      "ms": 144.8209,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-platform/0386597.png": {
+      "map": "AncientSacredMountain/-1",
+      "position": {
+        "X": 2618.616992879505,
+        "Y": 1512.8784746855608
+      },
+      "ms": 168.1752,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-platform/0415270.png": {
+      "map": "AncientSacredMountain/-1",
+      "position": {
+        "X": 2613.245872994204,
+        "Y": 1505.671319333232
+      },
+      "ms": 515.0943,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-platform/0436371.png": {
+      "map": "AncientSacredMountain/-1",
+      "position": {
+        "X": 2619.8235864416342,
+        "Y": 1491.620949770766
+      },
+      "ms": 161.7412,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-platform/0479341.png": {
+      "map": "AncientSacredMountain/-1",
+      "position": {
+        "X": 2622.1320132566552,
+        "Y": 1523.7799019793533
+      },
+      "ms": 298.1677,
+      "expired": false,
+      "candidate": true
+    },
+    "hold-platform/0522820.png": {
+      "map": null,
+      "position": null,
+      "ms": 386.9874,
+      "expired": false,
+      "candidate": false
+    },
+    "hold-platform/0553397.png": {
+      "map": null,
+      "position": null,
+      "ms": 442.1537,
+      "expired": false,
+      "candidate": null
+    },
+    "hold-platform/0577128.png": {
+      "map": null,
+      "position": null,
+      "ms": 406.9493,
+      "expired": false,
+      "candidate": null
+    }
+  }
+}
