@@ -18,6 +18,7 @@ public sealed record MapSearchResult(MinimapObservation? Observation, string? Ma
 public sealed class MapAtlasSet : IDisposable
 {
     private const int CandidateLimit = 6;
+    private const int RecentCandidateLimit = 12;
     private static readonly ParallelOptions GeometryWorkers = new()
         { MaxDegreeOfParallelism = Environment.ProcessorCount >= 4 ? 2 : 1 };
     private const int QuerySampleLimit = 128;
@@ -30,6 +31,16 @@ public sealed class MapAtlasSet : IDisposable
     private readonly List<string> _descriptorMaps = [];
     private readonly DescriptorMatcher? _searchIndex;
     private readonly object _searchGate = new();
+    private readonly object _candidateGate = new();
+    private readonly Dictionary<string, CandidateLocator> _recentCandidates = new(StringComparer.Ordinal);
+    private long _candidateUse;
+
+    private sealed class CandidateLocator(Lazy<MapLocator> locator)
+    {
+        public readonly Lazy<MapLocator> Locator = locator;
+        public long LastUsed;
+        public int Readers;
+    }
 
     public MapAtlasSet(string cacheDirectory, IReadOnlyList<MapAsset> resources)
     {
@@ -62,8 +73,79 @@ public sealed class MapAtlasSet : IDisposable
         }
     }
 
-    public MapLocator GetLocator(string mapId) => _locators.GetOrAdd(mapId,
-        id => new Lazy<MapLocator>(() => new MapLocator(_directory, _resources[id]))).Value;
+    public MapLocator GetLocator(string mapId)
+    {
+        if (_locators.TryGetValue(mapId, out var cached)) return cached.Value;
+        Lazy<MapLocator> locator;
+        lock (_candidateGate)
+        {
+            if (!_locators.TryGetValue(mapId, out locator!))
+            {
+                locator = _recentCandidates.Remove(mapId, out var entry) ? entry.Locator : OpenLocator(mapId);
+                _locators[mapId] = locator;
+            }
+        }
+        return locator.Value;
+    }
+
+    private Lazy<MapLocator> OpenLocator(string id) => new(() => new MapLocator(_directory, _resources[id]));
+
+    private static (bool Searched, MapLocator.GeometricMatch? Match, double LockWaitMs) Compare(
+        MapLocator locator, MapLocator.Query query, Func<bool>? shouldStop)
+    {
+        if (shouldStop?.Invoke() == true) return default;
+        var match = locator.Locate(query, out var timing);
+        return (true, match, timing.LockWaitMs);
+    }
+
+    private (bool Searched, MapLocator.GeometricMatch? Match, double LockWaitMs) CompareCandidate(
+        string id, MapLocator.Query query, Func<bool>? shouldStop)
+    {
+        if (_locators.TryGetValue(id, out var cached)) return Compare(cached.Value, query, shouldStop);
+
+        CandidateLocator? entry = null;
+        Lazy<MapLocator>? evicted = null;
+        lock (_candidateGate)
+        {
+            if (!_locators.TryGetValue(id, out cached))
+            {
+                if (!_recentCandidates.TryGetValue(id, out entry))
+                {
+                    entry = new(OpenLocator(id));
+                    if (_recentCandidates.Count == RecentCandidateLimit)
+                    {
+                        // 正在比较的索引不能淘汰。遇到更多并发调用时，单次使用超出的索引。
+                        var oldest = _recentCandidates.Where(pair => pair.Value.Readers == 0)
+                            .OrderBy(pair => pair.Value.LastUsed).FirstOrDefault();
+                        if (oldest.Value != null)
+                        {
+                            _recentCandidates.Remove(oldest.Key);
+                            evicted = oldest.Value.Locator;
+                        }
+                    }
+                    if (_recentCandidates.Count < RecentCandidateLimit) _recentCandidates.Add(id, entry);
+                }
+                entry.Readers++;
+                entry.LastUsed = ++_candidateUse;
+            }
+        }
+        if (evicted?.IsValueCreated == true) evicted.Value.Dispose();
+        if (entry == null) return Compare(cached!.Value, query, shouldStop);
+
+        try { return Compare(entry.Locator.Value, query, shouldStop); }
+        finally
+        {
+            bool dispose;
+            lock (_candidateGate)
+            {
+                entry.Readers--;
+                dispose = entry.Readers == 0
+                    && (!_recentCandidates.TryGetValue(id, out var retained) || retained != entry)
+                    && (!_locators.TryGetValue(id, out cached) || cached != entry.Locator);
+            }
+            if (dispose && entry.Locator.IsValueCreated) entry.Locator.Value.Dispose();
+        }
+    }
 
     public void WarmUpScenes(CancellationToken token = default)
     {
@@ -143,13 +225,13 @@ public sealed class MapAtlasSet : IDisposable
         var started = Stopwatch.GetTimestamp();
         var lockWaitMs = 0d;
         var checkedMaps = new HashSet<string>(StringComparer.Ordinal);
-        var temporary = new ConcurrentDictionary<string, Lazy<MapLocator>>(StringComparer.Ordinal);
         var surface = BuiltInMapAssets.SurfaceMap.Id;
         var sawArrow = false;
         var sawRegion = false;
         var sawVotes = false;
         var enlarged = false;
         var contrastRetry = false;
+        MapSearchResult? provisional = null;
         MapSearchResult Result(string? failureStage, MinimapObservation? observation = null, string? id = null, bool ambiguous = false)
             => new(observation, id, [.. checkedMaps], ambiguous,
                 new(Stopwatch.GetElapsedTime(started).TotalMilliseconds - lockWaitMs, lockWaitMs))
@@ -159,12 +241,13 @@ public sealed class MapAtlasSet : IDisposable
                 UsedContrastRetry = contrastRetry
             };
 
-        MapSearchResult? SearchCandidate(MinimapCandidate candidate, int scale, bool enhanceContrast = false)
+        MapSearchResult? SearchCandidate(MinimapCandidate candidate, int scale, bool enhanceContrast = false,
+            bool recoverTerrain = false)
         {
             if (shouldStop?.Invoke() == true) return Result("expired");
             sawRegion = true;
             using var crop = new Mat(frame, candidate.Region);
-            using var query = new MapLocator.Query(crop, candidate.Player, scale, enhanceContrast);
+            using var query = new MapLocator.Query(crop, candidate.Player, scale, enhanceContrast, recoverTerrain);
             var votes = new Dictionary<string, double>(StringComparer.Ordinal);
             Vote(query.Raw, votes, ref lockWaitMs);
             if (shouldStop?.Invoke() == true) return Result("expired");
@@ -179,23 +262,18 @@ public sealed class MapAtlasSet : IDisposable
             // 全部完成后再比较同一批地图，超时不发布部分结果。
             var ids = selected.Distinct(StringComparer.Ordinal).ToArray();
             var comparisons = new (bool Searched, MapLocator.GeometricMatch? Match, double LockWaitMs)[ids.Length];
-            void Compare(int i)
+            void CompareMap(int i)
             {
                 if (shouldStop?.Invoke() == true) return;
                 var id = ids[i];
-                var locator = id == surface || id == activeMapId ? GetLocator(id)
-                    : _locators.TryGetValue(id, out var cached) ? cached.Value
-                    : temporary.GetOrAdd(id, candidate =>
-                        new Lazy<MapLocator>(() => new MapLocator(_directory, _resources[candidate]))).Value;
-                if (shouldStop?.Invoke() == true) return;
-                var match = locator.Locate(query, out var timing);
-                comparisons[i] = (true, match, timing.LockWaitMs);
+                comparisons[i] = id == surface || id == activeMapId
+                    ? Compare(GetLocator(id), query, shouldStop) : CompareCandidate(id, query, shouldStop);
             }
 
             var parallel = ids.Length > 1 && GeometryWorkers.MaxDegreeOfParallelism > 1;
-            if (parallel) Parallel.For(0, ids.Length, GeometryWorkers, Compare);
+            if (parallel) Parallel.For(0, ids.Length, GeometryWorkers, CompareMap);
             else
-                for (var i = 0; i < ids.Length; i++) Compare(i);
+                for (var i = 0; i < ids.Length; i++) CompareMap(i);
 
             var hits = new List<(string Id, MapLocator.GeometricMatch Match)>();
             var compareLockWait = 0d;
@@ -214,55 +292,77 @@ public sealed class MapAtlasSet : IDisposable
             if (hits.Count == 0) return null;
             var ranked = hits.OrderByDescending(x => x.Match.Inliers).ToArray();
             var best = ranked[0];
-            if (ranked.Length == 1 || IsClearWinner(best.Match.Inliers, ranked[1].Match.Inliers))
-                return Result(null, new(candidate.Region, best.Match.Location), best.Id);
+            if (ranked.Length == 1 || IsClearWinner(best.Match.Inliers, ranked[1].Match.Inliers)
+                && (!best.Match.Supplemental || ranked.All(hit => hit.Match.Supplemental)))
+            {
+                var location = best.Match.Location;
+                if (provisional?.Observation is { } earlier)
+                {
+                    var p = earlier.Location.ToMinimap(location.Position);
+                    var center = earlier.Location.PlayerPixel ?? new(earlier.Region.Width / 2d, earlier.Region.Height / 2d);
+                    var dx = p.X - center.X; var dy = p.Y - center.Y;
+                    if (provisional.MapId != best.Id || dx * dx + dy * dy > 64)
+                        return Result("ambiguous", ambiguous: true);
+                }
+                var result = Result(null, new(candidate.Region, location), best.Id);
+                if (!best.Match.Supplemental) return result;
+                provisional ??= result;
+                return null;
+            }
             // 同一玩家的备选裁切尺寸只用于找回小地图，不能覆盖已发现的场景冲突。
             return Result("ambiguous", ambiguous: true);
         }
 
         if (frame.Empty() || Math.Min(frame.Width, frame.Height) < 64) return Result("region");
         if (shouldStop?.Invoke() == true) return Result("expired");
-        try
+        MinimapCandidate? small = null;
+        MinimapCandidate? lowContrast = null;
+        var triedHudTerrain = false;
+        foreach (var candidate in SearchRegions(frame, automaticRegion, gameHud, () => sawArrow = true))
         {
-            MinimapCandidate? small = null;
-            MinimapCandidate? lowContrast = null;
-            foreach (var candidate in SearchRegions(frame, automaticRegion, gameHud, () => sawArrow = true))
-            {
-                if (small == null && MapLocator.CanEnlarge(candidate.Region.Size)) small = candidate;
-                var side = Math.Min(candidate.Region.Width, candidate.Region.Height);
-                if (side >= 256 && lowContrast == null
-                    && (!automaticRegion || MinimapDetector.IsGameHudCandidate(candidate, frame.Width, frame.Height)))
-                    lowContrast = candidate;
-                if (side < 96) continue;
-                if (SearchCandidate(candidate, 1) is { } result) return result;
-            }
+            if (small == null && MapLocator.CanEnlarge(candidate.Region.Size)) small = candidate;
+            var side = Math.Min(candidate.Region.Width, candidate.Region.Height);
+            if (side >= 256 && lowContrast == null
+                && (!automaticRegion || MinimapDetector.IsGameHudCandidate(candidate, frame.Width, frame.Height)))
+                lowContrast = candidate;
+            if (side < 96) continue;
+            var recoverTerrain = !triedHudTerrain && (!automaticRegion
+                || MinimapDetector.IsGameHudCandidate(candidate, frame.Width, frame.Height));
+            triedHudTerrain |= recoverTerrain;
+            if (SearchCandidate(candidate, 1, recoverTerrain: recoverTerrain) is { } result) return result;
+        }
 
-            if (shouldStop?.Invoke() == true) return Result("expired");
-            if (lowContrast != null)
-            {
-                // 仅补查一个可信尺寸的裁切。增强后的特征仍需通过完整的底图竞争与位置验证。
-                contrastRetry = true;
-                if (SearchCandidate(lowContrast, 1, enhanceContrast: true) is { } result) return result;
-            }
-            if (small == null && !sawRegion)
-            {
-                if (automaticRegion) small = MinimapDetector.FindEnlargedCandidate(frame, gameHud);
-                else if (MapLocator.CanEnlarge(frame.Size())
-                         && MapLocator.DetectArrow(frame, new(frame.Width / 2d, frame.Height / 2d), true)?.PixelCenter is { } player)
-                    small = new(new(0, 0, frame.Width, frame.Height), player, 0);
-            }
-            if (small != null)
-            {
-                enlarged = true;
-                if (SearchCandidate(small, 2) is { } result) return result;
-            }
-            return Result(!sawRegion ? sawArrow ? "region" : "arrow" : sawVotes ? "terrain" : "candidates");
-        }
-        finally
+        if (shouldStop?.Invoke() == true) return Result("expired");
+        if (provisional != null) return Result(null, provisional.Observation, provisional.MapId);
+        if (automaticRegion && MinimapDetector.FindHudRecoveryCandidate(frame) is { } recovered)
         {
-            foreach (var locator in temporary.Values)
-                if (locator.IsValueCreated) locator.Value.Dispose();
+            if (recovered.Region != small?.Region
+                && SearchCandidate(recovered, 1, recoverTerrain: true) is { } result) return result;
+            if (provisional != null) return Result(null, provisional.Observation, provisional.MapId);
+            if (MapLocator.CanEnlarge(recovered.Region.Size)) small = recovered;
+            else lowContrast = recovered;
         }
+        if (lowContrast != null)
+        {
+            // 仅补查一个可信尺寸的裁切。增强后的特征仍需通过完整的底图竞争与位置验证。
+            contrastRetry = true;
+            if (SearchCandidate(lowContrast, 1, enhanceContrast: true, recoverTerrain: true) is { } result) return result;
+            if (provisional != null) return Result(null, provisional.Observation, provisional.MapId);
+        }
+        if (small == null && !sawRegion)
+        {
+            if (automaticRegion) small = MinimapDetector.FindEnlargedCandidate(frame, gameHud);
+            else if (MapLocator.CanEnlarge(frame.Size())
+                     && MapLocator.DetectArrow(frame, new(frame.Width / 2d, frame.Height / 2d), true)?.PixelCenter is { } player)
+                small = new(new(0, 0, frame.Width, frame.Height), player, 0);
+        }
+        if (small != null)
+        {
+            enlarged = true;
+            if (SearchCandidate(small, 2) is { } result) return result;
+            if (provisional != null) return Result(null, provisional.Observation, provisional.MapId);
+        }
+        return Result(!sawRegion ? sawArrow ? "region" : "arrow" : sawVotes ? "terrain" : "candidates");
     }
 
     private static bool IsClearWinner(int winner, int runnerUp) => winner - runnerUp >= 6 && winner >= runnerUp * 1.3;
@@ -324,6 +424,8 @@ public sealed class MapAtlasSet : IDisposable
     {
         foreach (var locator in _locators.Values)
             if (locator.IsValueCreated) locator.Value.Dispose();
+        foreach (var entry in _recentCandidates.Values)
+            if (entry.Locator.IsValueCreated) entry.Locator.Value.Dispose();
         _searchIndex?.Dispose();
         _descriptors.Dispose();
     }

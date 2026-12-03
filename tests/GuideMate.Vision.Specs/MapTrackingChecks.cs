@@ -107,6 +107,18 @@ internal static class MapTrackingChecks
             Check(candidates.Any(c => Distance(new(c.Region.X + c.Player.X, c.Region.Y + c.Player.Y), new(center.X, center.Y)) < 4), "自动寻找不同位置的玩家箭头 " + center);
             Check(candidates.Any(c => MinimapDetector.IsGameHudCandidate(c, 1280, 720)) == (center.X == 140), "游戏 HUD 限定左上角 " + center);
         }
+        var topZoom = new Point(19, 286);
+        var bottomZoom = new Point(19, 434);
+        foreach (var point in new[] { topZoom, bottomZoom })
+        {
+            Point[] diamond = [new(point.X - 7, point.Y), new(point.X, point.Y - 7),
+                new(point.X + 7, point.Y), new(point.X, point.Y + 7)];
+            Cv2.Polylines(autoBlank, [diamond], true, Scalar.White, 2);
+        }
+        Check(MinimapDetector.FindCandidates(autoBlank).Count > 0, "零散菱形图标不妨碍识别移位小地图");
+        foreach (var x in new[] { 15, 23 })
+            Cv2.Line(autoBlank, new(x, topZoom.Y + 12), new(x, bottomZoom.Y - 12), new Scalar(130, 130, 130));
+        Check(MinimapDetector.FindCandidates(autoBlank).Count == 0, "完整大地图缩放条排除青色玩家箭头形成的错误选区");
         Check(confirmation.Accept(guideFix) == null && confirmation.Accept(guideFix) != null, "必须连续两帧确认");
         Check(confirmation.Accept(guideFix with { Tx = guideFix.Tx + 500 }) == null, "拒绝单帧远距离跳变");
         Check(confirmation.Accept(null) == null && confirmation.Accept(guideFix) == null, "丢失后必须重新确认");
