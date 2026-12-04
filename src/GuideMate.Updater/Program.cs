@@ -90,18 +90,24 @@ internal static class Program
                         (Get-ChildItem -LiteralPath $updateTemp -Recurse -Force -Attributes ReparsePoint)) { throw '暂存目录中存在链接，已停止清理。' }
                     Remove-Item -LiteralPath $updateTemp -Recurse -Force
                 }
-                Write-Host '临时文件清理完成，窗口即将关闭。' -ForegroundColor Green
-                Start-Sleep -Seconds 1
+                Write-Host '临时文件清理完成，窗口将在 5 秒后关闭。' -ForegroundColor Green
+                Start-Sleep -Seconds 5
                 exit 0
             } catch {
                 Write-Host ('临时文件清理失败：' + $_.Exception.Message) -ForegroundColor Red
-                Write-Host '剩余临时文件将保留在上述目录。此窗口将在 5 秒后关闭。'
-                Start-Sleep -Seconds 5
+                Write-Host '剩余临时文件将保留在上述目录。请按 Enter 键或手动关闭窗口。'
+                [void][Console]::ReadLine()
                 exit 1
             }
             """;
         var powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
-        var start = new ProcessStartInfo(powershell) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Normal };
+        var start = new ProcessStartInfo(powershell)
+        {
+            UseShellExecute = true,
+            WindowStyle = ProcessWindowStyle.Normal,
+            // Do not inherit the updater's working directory, which the cleanup must remove.
+            WorkingDirectory = Path.GetTempPath()
+        };
         foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Normal", "-Command", script }) start.ArgumentList.Add(arg);
         return start;
     }

@@ -20,16 +20,17 @@ internal static class CleanupChecks
             Check(start.UseShellExecute && !start.CreateNoWindow && start.WindowStyle == ProcessWindowStyle.Normal
                 && !start.ArgumentList.Contains("Hidden"), "cleanup uses a normal visible console");
             Check(Path.IsPathFullyQualified(start.FileName) && start.FileName.EndsWith("WindowsPowerShell\\v1.0\\powershell.exe", StringComparison.OrdinalIgnoreCase), "cleanup uses the system PowerShell executable");
+            Check(start.WorkingDirectory == Path.GetTempPath(), "cleanup starts outside the directory it removes");
             var nested = Path.Combine(work, "stage"); Directory.CreateDirectory(nested);
             File.WriteAllText(Path.Combine(nested, "临时文件 [test].txt"), "temporary package data");
-            var result = Execute(start);
+            var result = Execute(start, "临时文件清理完成");
             Check(result.Code == 0 && result.Output.Contains("正在清理临时文件") && result.Output.Contains("临时文件清理完成"), "cleanup reports progress and completion");
             Check(!Directory.Exists(work) && File.ReadAllText(protectedFile) == "synthetic settings and login data", "cleanup deletes only its exact temporary directory");
             Directory.CreateDirectory(work);
             var lockedFile = Path.Combine(work, "locked.dll"); File.WriteAllText(lockedFile, "locked updater dependency");
             using (var locked = new FileStream(lockedFile, FileMode.Open, FileAccess.Read, FileShare.None))
             {
-                result = Execute(Create());
+                result = Execute(Create(), "请按 Enter 键或手动关闭窗口", waitForEnter: true);
                 Check(result.Code == 1 && result.Output.Contains("临时文件清理失败") && result.Output.Contains("剩余临时文件"), "locked files produce visible failure instead of false success");
                 Check(File.Exists(lockedFile) && File.Exists(protectedFile), "failed cleanup retains locked files and leaves user data intact");
             }
@@ -44,15 +45,41 @@ internal static class CleanupChecks
         void Check(bool value, string message) { if (!value) throw new Exception(message); checks++; Console.WriteLine("PASS " + message); }
     }
 
-    private static (int Code, string Output) Execute(ProcessStartInfo start)
+    private static (int Code, string Output) Execute(ProcessStartInfo start, string status, bool waitForEnter = false)
     {
         // Capture script results on CI; production still opens its normal console via the shell.
-        start.UseShellExecute = false; start.RedirectStandardOutput = true; start.RedirectStandardError = true;
-        start.StandardOutputEncoding = Encoding.UTF8; start.StandardErrorEncoding = Encoding.UTF8;
+        start.UseShellExecute = false;
+        start.RedirectStandardInput = true;
+        start.RedirectStandardOutput = true;
+        start.RedirectStandardError = true;
+        start.StandardOutputEncoding = Encoding.UTF8;
+        start.StandardErrorEncoding = Encoding.UTF8;
         start.ArgumentList[^1] = "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); " + start.ArgumentList[^1];
         using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
-        if (!process.WaitForExit(15000)) throw new Exception("Cleanup script timed out.");
-        return (process.ExitCode, output.GetAwaiter().GetResult() + errors.GetAwaiter().GetResult());
+        var errors = process.StandardError.ReadToEndAsync();
+        var output = new StringBuilder();
+        try
+        {
+            while (true)
+            {
+                var line = process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+                if (line == null) throw new Exception("Cleanup console closed before reporting its result.");
+                output.AppendLine(line);
+                if (line.Contains(status)) break;
+            }
+
+            if (process.WaitForExit(waitForEnter ? 6000 : 4500))
+                throw new Exception("Cleanup console closed too soon.");
+            if (waitForEnter) process.StandardInput.WriteLine();
+            if (!process.WaitForExit(waitForEnter ? 5000 : 2000)) throw new Exception("Cleanup console did not close.");
+
+            output.Append(process.StandardOutput.ReadToEnd());
+            output.Append(errors.GetAwaiter().GetResult());
+            return (process.ExitCode, output.ToString());
+        }
+        finally
+        {
+            if (!process.HasExited) process.Kill();
+        }
     }
 }
