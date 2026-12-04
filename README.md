@@ -48,7 +48,7 @@ Windows 攻略视频跟随工具。把视频、字幕和方向提示放在顺手
 | [Chrome B 站登录同步](docs/CHROME_SYNC.md) | 限定站点、授权步骤与数据边界 |
 | [原神视觉说明](docs/GENSHIN.md) · [终末地适配说明](docs/ENDFIELD.md) | 校准、识别范围与验收边界 |
 | [实现文档](docs/IMPLEMENTATION.md) | 架构、技术选型与功能范围 |
-| [构建与验证](docs/TESTING.md) · [验收记录](docs/VERIFICATION.md) | 本地检查、隔离桌面验证与已知限制 |
+| [构建与验证](docs/TESTING.md) · [隔离桌面检查](docs/TESTING.md#隔离桌面检查) | 本地检查、隔离桌面验证与已知限制 |
 | [贡献指南](CONTRIBUTING.md) · [安全说明](SECURITY.md) | 开发约定、问题反馈与安全报告 |
 
 ## 从源码运行

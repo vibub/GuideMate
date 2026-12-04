@@ -239,4 +239,4 @@ Release 构建及 36 项合成地图检查通过，覆盖箭头遮挡后随地�
 
 ## 影月月攻略长期基准
 
-33 个分集（其中 31 个由影月月发布）的冷定位、双路离线耗时、连续回放和原有 26 张漏检的逐帧对照见[长期基准报告](MAP_CORPUS.md)。[素材校验与复测命令](../samples/genshin/README.md)
+33 个分集（其中 31 个由影月月发布）的冷定位、双路离线耗时、连续回放和原有 26 张漏检的逐帧对照见[长期基准报告](https://github.com/vibub/GuideMate/blob/527d7401dc71827634dba778357b6a6684e0fadd/docs/MAP_CORPUS.md)。[素材校验与复测命令](https://github.com/vibub/GuideMate/blob/527d7401dc71827634dba778357b6a6684e0fadd/samples/genshin/README.md)
