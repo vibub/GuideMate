@@ -22,7 +22,8 @@ public static partial class BuiltInMapAssets
         ("AncientSacredMountain/-1", "远古圣山·地下 1 层", "AncientSacredMountain/AncientSacredMountain_-1_1024.webp", true)
     ];
 
-    private sealed record MapLayer(string LayerId, string Name);
+    private sealed record MapLayer(string LayerId, string Name, string? LayerGroupId, int Floor,
+        double? Left, double? Top, double? Scale);
     private sealed record MultiMapManifest(MapAsset[] Maps, Dictionary<string, string> Hashes);
 
     public static Task DownloadMultiMapUpdateAsync(string dataPath, MapUpdate update,
@@ -41,7 +42,10 @@ public static partial class BuiltInMapAssets
                 throw new InvalidDataException("地图包缺少可定位的地图或分层。");
 
             foreach (var source in sources)
+            {
                 if (source.ImagePath != null) File.Delete(Path.Combine(staging, source.ImagePath));
+                foreach (var alternate in source.AlternateImages) File.Delete(Path.Combine(staging, alternate));
+            }
 
             var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var relativePath in GetMapFiles(maps))
@@ -65,11 +69,19 @@ public static partial class BuiltInMapAssets
             sources.Add(new(asset.Id, asset.Name, asset.Width, asset.Height, asset.KeypointsPath, asset.DescriptorsPath, null));
         }
 
-        async Task ExtractImageAsync(string id, string name, string image, bool optional)
+        async Task ExtractImageAsync(string id, string name, string image, bool optional, MapLayerPlacement? placement = null,
+            IReadOnlyList<string>? alternates = null)
         {
             var sourcePath = $"source-{sources.Count}{Path.GetExtension(image)}";
             await ExtractMapEntryAsync(zip, image, Path.Combine(staging, sourcePath), cancellationToken).ConfigureAwait(false);
-            sources.Add(new(id, name, 0, 0, null, null, sourcePath, optional));
+            var extra = new List<string>();
+            foreach (var variant in alternates ?? [])
+            {
+                var path = $"source-{sources.Count}-variant-{extra.Count}.webp";
+                await ExtractMapEntryAsync(zip, variant, Path.Combine(staging, path), cancellationToken).ConfigureAwait(false);
+                extra.Add(path);
+            }
+            sources.Add(new(id, name, 0, 0, null, null, sourcePath, optional) { Placement = placement, AlternateImages = extra });
         }
 
         foreach (var (id, name, image, optional) in SceneImages)
@@ -83,23 +95,47 @@ public static partial class BuiltInMapAssets
                 || entry.Name == "layer_map_info_liyue.json"))
             .OrderByDescending(entry => entry.Name == "template_match_studio_layers.json")
             .ThenBy(entry => entry.Name, StringComparer.Ordinal);
-        var layers = new HashSet<string>(StringComparer.Ordinal);
+        var layers = new Dictionary<string, MapLayer>(StringComparer.Ordinal);
         foreach (var catalog in catalogs)
         {
             await using var input = catalog.Open();
             var records = await JsonSerializer.DeserializeAsync<MapLayer[]>(input, cancellationToken: cancellationToken)
                 .ConfigureAwait(false) ?? throw new InvalidDataException("地图包分层目录为空。");
-            foreach (var (layerId, name) in records)
+            foreach (var record in records)
             {
+                var layerId = record.LayerId;
                 if (string.IsNullOrEmpty(layerId) || !layerId.StartsWith("LayeredMap_", StringComparison.Ordinal)
-                    || layerId.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('-' or '_')) || !layers.Add(layerId)) continue;
-                // 上游灰度分层是定位底图，彩色文件通常是缩小的预览图。
-                var gray = $"Teyvat/{layerId}_gray.webp";
-                var image = zip.GetEntry(MapArchivePrefix + gray) != null ? gray : $"Teyvat/{layerId}_color.webp";
-                if (zip.GetEntry(MapArchivePrefix + image) != null)
-                    await ExtractImageAsync($"Teyvat/{layerId}", string.IsNullOrWhiteSpace(name) ? layerId : name,
-                        image, optional: true).ConfigureAwait(false);
+                    || layerId.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('-' or '_'))) continue;
+                layers.TryAdd(layerId, record);
             }
+        }
+        foreach (var (layerId, record) in layers)
+        {
+            // 上游灰度分层是定位底图，彩色文件通常是缩小的预览图。
+            var gray = $"Teyvat/{layerId}_gray.webp";
+            var hasGray = zip.GetEntry(MapArchivePrefix + gray) != null;
+            var image = hasGray ? gray : $"Teyvat/{layerId}_color.webp";
+            if (zip.GetEntry(MapArchivePrefix + image) == null) continue;
+            // 只有原比例灰度图可使用目录里的像素比例。旧包、缺失元数据和缩略图仍可按地形独立定位。
+            var placement = hasGray && record.LayerGroupId is { } group && record.Left is { } x
+                && record.Top is { } y && record.Scale is { } scale
+                ? new MapLayerPlacement(group, record.Floor, x, y, scale) : null;
+            if (placement is { IsValid: false }) placement = null;
+            // 原目录的七位编号包含楼层。只考虑该编号另存的阶段图，目录内的独立楼层绝不合并。
+            var pieces = layerId.Split('_');
+            var extra = new List<string>();
+            if (hasGray && pieces.Length >= 3 && pieces[1].Length == 7 && pieces[1].All(char.IsAsciiDigit))
+            {
+                var stem = $"LayeredMap_{pieces[1]}";
+                var prefix = pieces is [_, _, "scale", _] ? stem + "_scale_" : stem + "_";
+                foreach (var alternate in Enumerable.Range(0, 8).Select(i => prefix + i).Prepend(stem))
+                {
+                    var path = $"Teyvat/{alternate}_gray.webp";
+                    if (!layers.ContainsKey(alternate) && zip.GetEntry(MapArchivePrefix + path) != null) extra.Add(path);
+                }
+            }
+            await ExtractImageAsync($"Teyvat/{layerId}", string.IsNullOrWhiteSpace(record.Name) ? layerId : record.Name,
+                image, optional: true, placement, extra).ConfigureAwait(false);
         }
         return sources;
     }
@@ -117,7 +153,7 @@ public static partial class BuiltInMapAssets
             var maps = manifest.Maps;
             if (maps.Any(map => map == null || string.IsNullOrWhiteSpace(map.Id) || string.IsNullOrWhiteSpace(map.Name)
                 || string.IsNullOrWhiteSpace(map.KeypointsPath) || string.IsNullOrWhiteSpace(map.DescriptorsPath)
-                || map.Width <= 0 || map.Height <= 0)) return null;
+                || map.Width <= 0 || map.Height <= 0 || map.Placement is { IsValid: false })) return null;
             var ids = maps.Select(map => map.Id).ToHashSet(StringComparer.Ordinal);
             if (ids.Count != maps.Length || !ids.Contains(SurfaceMap.Id) || !ids.Contains(MoonMap.Id) || !HasLayerMaps(maps)
                 || SceneImages.Any(scene => !scene.Optional && !ids.Contains(scene.Id))) return null;
@@ -139,7 +175,8 @@ public static partial class BuiltInMapAssets
         => maps.Any(map => map.Id.StartsWith("Teyvat/", StringComparison.Ordinal));
 
     private static string[] GetMapFiles(IEnumerable<MapAsset> maps)
-        => maps.SelectMany(map => new[] { map.KeypointsPath, map.DescriptorsPath, map.SearchDescriptorsPath, map.SearchPointsPath })
+        => maps.SelectMany(map => new[] { map.KeypointsPath, map.DescriptorsPath, map.SearchDescriptorsPath,
+                map.SearchPointsPath, map.TerrainContrastPath })
             .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
     private static string ResolveCacheFile(string directory, string relativePath)

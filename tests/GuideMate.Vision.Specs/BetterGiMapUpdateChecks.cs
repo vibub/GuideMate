@@ -56,7 +56,7 @@ internal static class BetterGiMapUpdateChecks
             {
                 Check(existing.SetEquals(Directory.EnumerateDirectories(resources, "BetterGI-*")), "验证完成前只有旧版目录可见");
                 Check(sources.Select(source => source.Id).Distinct().Count() == sources.Count, "上游分层按 LayerId 去重");
-                sourceImages = sources.Select(source => source.ImagePath).OfType<string>().ToArray();
+                sourceImages = sources.SelectMany(source => source.AlternateImages.Append(source.ImagePath)).OfType<string>().ToArray();
                 var timer = Stopwatch.StartNew();
                 var maps = MapAtlasSet.BuildAssets(directory, sources, token);
                 Console.WriteLine($"Built {maps.Count}/{sources.Count} actual atlases in {timer.Elapsed.TotalSeconds:0.0}s");
@@ -67,6 +67,11 @@ internal static class BetterGiMapUpdateChecks
                 ?? throw new Exception("下载后未找到经过验证的离线缓存");
             Check(cached.Version == update.Version && cached.HasMultipleMaps && cached.Directory != legacy,
                 $"成功补装 NuGet 地图 {cached.Version}（{cached.Maps.Count} 张），优先离线读取");
+            Check(cached.HasLayerLayout && cached.Maps.Any(map => map.Placement != null && map.TerrainContrastPath != null),
+                "实际地图包保留楼层配准和地形明暗特征");
+            if (cached.Version == legacyVersion)
+                Check(cached.Maps.Count(map => map.Placement != null) == 274 && cached.Maps.Sum(map => map.AdditionalTerrains) == 17,
+                    "1.0.28 版资源提供 274 个分层范围、17 张额外阶段图");
             var ids = cached.Maps.Select(map => map.Id).ToHashSet();
             Check(ids.IsSupersetOf(["Teyvat", "MoonCanon", "TempleOfSpace", "TheChasm", "Enkanomiya", "SeaOfBygoneEras",
                 "AncientSacredMountain", "Teyvat/LayeredMap_3110101", "Teyvat/LayeredMap_3110102"]),
@@ -78,6 +83,18 @@ internal static class BetterGiMapUpdateChecks
             Directory.CreateDirectory(Path.Combine(resources, $"BetterGI-{newer}-{Guid.NewGuid():N}"));
             Check((await BuiltInMapAssets.ResolveAsync(root, null, default)).Directory == cached.Directory,
                 "更高版本缓存不完整时仍使用完整的地图");
+            var manifest = Path.Combine(cached.Directory, "maps-v1.json");
+            var contents = await File.ReadAllTextAsync(manifest);
+            var placement = cached.Maps.First(m => m.Placement != null).Placement!;
+            try
+            {
+                var invalid = contents.Replace(System.Text.Json.JsonSerializer.Serialize(placement),
+                    System.Text.Json.JsonSerializer.Serialize(placement with { PixelsPerUnit = 0 }));
+                await File.WriteAllTextAsync(manifest, invalid);
+                Check((await BuiltInMapAssets.ResolveAsync(root, null, default)).Directory == legacy,
+                    "楼层比例损坏后不能使用错误的空间关系，回退至同版本可用缓存");
+            }
+            finally { await File.WriteAllTextAsync(manifest, contents); }
             var moon = cached.Maps.Single(map => map.Id == "MoonCanon");
             var moonFile = Path.Combine(cached.Directory, moon.DescriptorsPath);
             var legacyFile = Path.Combine(legacy, BuiltInMapAssets.DescriptorsFile);

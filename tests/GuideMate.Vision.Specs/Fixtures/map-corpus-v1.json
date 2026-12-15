@@ -2231,6 +2231,7 @@
         {
           "ms": 116888,
           "expected": null,
+          "excludedMaps": ["Teyvat/LayeredMap_3180101"],
           "pngSha256": "fb625d02eb977438604b5f39f0b1fb74febb5485fb43802aa935c1bfb7be3492"
         },
         {
@@ -2867,6 +2868,26 @@
     "bytes": 208050802,
     "sha512": "hGXESnGNaRY7W02M4Q6a/iuTTB6DgDEPyfMcRcRe0opC/dGI+bAL1G0JRxI7PhR5hdXcJzlqprT1ILSN416SbA=="
   },
+  "overlapHud": [0, 0, 380, 372],
+  "overlapProbes": [
+    {"file": "moon-dark/0067517.png", "delayMs": 600, "offset": [-6,4], "matched": 51, "blocks": 52, "laterSha256": "dc67a2886a9056fbb92e73c662c9726da94c36933224cf8c2d9f5b24dc724c85"},
+    {"file": "moon-dark/0075798.png", "delayMs": 600, "offset": [4.5,2], "matched": 42, "blocks": 44, "laterSha256": "04fa2b558b71f20db54fb31bc4584f0e60b4e5c3fe25a3159a05c1656e9f0fcb"},
+    {"file": "moon-dark/0102608.png", "delayMs": 600, "offset": [0,-6], "matched": 27, "blocks": 29, "laterSha256": "980439faec9599ee3c7c4880558000304280a768f0d6ae59dbf847eba0e58e93"},
+    {"file": "moon-dark/0159828.png", "delayMs": 600, "offset": [-3,-9], "matched": 32, "blocks": 33, "laterSha256": "9364f3f039b67a9edebf5612ab7bae92e835199aea617129af44b9d131e25323"},
+    {"file": "moon-dark/0243934.png", "delayMs": 600, "offset": [-4,12], "matched": 24, "blocks": 26, "laterSha256": "b7fa6fa88ec5f83719a325dc227386ac0d4e90b5c8b4141023e27f4145c3ff8f"},
+    {"file": "moon-dark/0282725.png", "delayMs": 600, "offset": [0,0], "matched": 30, "blocks": 30, "laterSha256": "7ed19fe0b7242d70a4d6707fa109b4f1740c8063eb611939e0bcd4af178ae886"},
+    {"file": "moon-dark/0317214.png", "delayMs": 600, "offset": [0,0], "matched": 38, "blocks": 38, "laterSha256": "97594d1d7947ec057c912d71e1796aa3d2d8f5cf7226a257410522466dc439bc"},
+    {"file": "moon-dark/0351332.png", "delayMs": 600, "offset": [0,0], "matched": 31, "blocks": 31, "laterSha256": "def11b2c259ec8b24b44ab7d2103a0014139741738fe30825f920a301be83bb8"},
+    {"file": "hold-moon/0116888.png", "delayMs": 600, "offset": [0,0], "matched": 62, "blocks": 62, "laterSha256": "131327981046c36f3da6fa86b050447734438ea9af935fc1af8570b0b762d8c1"},
+    {"file": "hold-moon/0132907.png", "delayMs": 600, "offset": [-7,3], "matched": 42, "blocks": 44, "laterSha256": "6461f5f1a1ee58be4537ae808d612cd5a246dc502c2c95fbb255d5baded055a8"},
+    {"file": "hold-moon/0176251.png", "delayMs": 600, "offset": [0,0], "matched": 51, "blocks": 51, "laterSha256": "b929a6d7f7d1adfcc2ed0453d776fc70c3ee74e6e0e118cebc8f52b78100c8b1"},
+    {"file": "hold-moon/0219147.png", "delayMs": 600, "offset": [0,0], "matched": 52, "blocks": 52, "laterSha256": "2809e99b8513f292d7cafaa1c0f18700468a42b9f6a5be9642718c1cd7d0305f"},
+    {"file": "hold-moon/0266962.png", "delayMs": 600, "offset": [8,0], "matched": 53, "blocks": 54, "laterSha256": "874b29706d4f94f71d49b9ba065633b67a0d4d311c25da25b6ae9143068f800e"},
+    {"file": "hold-moon/0310145.png", "delayMs": 600, "offset": [0,0], "matched": 61, "blocks": 61, "laterSha256": "1b169dfda886c8a93cfa4f7aac3de5839ff3070a0e2336df9af3201917d34df8"},
+    {"file": "hold-moon/0347721.png", "delayMs": 600, "offset": [0,0], "matched": 65, "blocks": 65, "laterSha256": "3fef3a55f271d47fabe64c274fcd2a08c20fdb79288abb7c951bc8c45d635de4"},
+    {"file": "hold-moon/0361922.png", "delayMs": 600, "offset": [0,0], "matched": 22, "blocks": 24, "laterSha256": "dd6bd5ea11938f7b78224e9740da5852116e885918d06946f9842ee4a31ee410"},
+    {"file": "hold-moon/0389681.png", "delayMs": 600, "offset": [0,0], "matched": 22, "blocks": 23, "laterSha256": "a5c226d4469e86cc02f9042d423af4653c35a06e210b277ae485d94f7ccd2da9"}
+  ],
   "freshnessCases": [
     {
       "name": "旧港一层等待搜索时进入二层",

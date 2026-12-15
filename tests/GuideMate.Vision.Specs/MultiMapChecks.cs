@@ -1,6 +1,8 @@
 using GuideMate.Core;
 using GuideMate.Vision;
 using OpenCvSharp;
+using System.Security.Cryptography;
+using System.Text.Json;
 
 internal static class MultiMapChecks
 {
@@ -38,6 +40,15 @@ internal static class MultiMapChecks
             Check(first.MapId == maps[0].Id && IsPosition(first, 300, 260), "独立定位到上层");
             Check(second.MapId == maps[1].Id && IsPosition(second, 300, 260),
                 "相同平面位置仍可切换到底层");
+            Check(maps.All(m => m.TerrainContrastPath != null && File.Exists(Path.Combine(directory.FullName, m.TerrainContrastPath))),
+                "生成分层图间独立对比用的局部明暗特征");
+            CheckHistory(directory.FullName, maps, upperHud, lowerHud, blank, Check);
+            CheckCandidatePriority(directory.FullName, maps, upperHud, upper, lower, Check);
+            CheckTerrainVariants(directory.FullName, upper, lower, region, Check);
+            CheckPassageTone(directory.FullName, maps[0], maps[1], upper, region, Check);
+            CheckRelativePosition(upper, lower, region, Check);
+            CheckRotatingAnchor(upper, region, Check);
+            CheckLayerCacheSelection(directory.FullName, maps[0], Check);
             var seed = first.Observation! with { Location = first.Observation!.Location with { MapId = first.MapId } };
             var freshFloor = atlases.VerifyCurrentFrame(lowerHud, seed, false, () => false);
             Check(freshFloor?.MapId == maps[1].Id, "旧楼层候选必须在新帧与其他楼层竞争");
@@ -103,6 +114,8 @@ internal static class MultiMapChecks
             var offHud = atlases.Search(movedGuide, true, false, null);
             Check(offHud.MapId == maps[1].Id && IsPosition(offHud, 300, 260),
                 "攻略优先尝试HUD位置后仍可定位移到画面中央的小地图");
+            Check(atlases.Search(movedGuide, true, true, null).Observation == null,
+                "游戏整窗复查不能使用移到画面中央的攻略小地图");
             using var fadedTerrain = new Mat(lower, new Rect(120, 80, 320, 320));
             using var faded = new Mat();
             fadedTerrain.ConvertTo(faded, MatType.CV_8UC3, .20, 100);
@@ -183,6 +196,322 @@ internal static class MultiMapChecks
 
     private static bool IsPosition(MapSearchResult? result, double x, double y)
         => result?.Observation?.Location.Position is { } position && Math.Abs(position.X - x) < 4 && Math.Abs(position.Y - y) < 4;
+
+    private static void CheckHistory(string root, IReadOnlyList<MapAsset> maps, Mat upperHud, Mat lowerHud, Mat blank,
+        Action<bool, string> check)
+    {
+        const string upper = "Teyvat/LayeredMap_3110101";
+        const string lower = "Teyvat/LayeredMap_3110102";
+        // 故意去掉目标的候选投票信息，确保找回它的证据确实来自分层索引和新帧几何。
+        var old = maps[0] with { Id = upper, SearchDescriptorsPath = null, TerrainContrastPath = null };
+        var other = maps[1] with { Id = lower, SearchDescriptorsPath = null, TerrainContrastPath = null };
+        var pose = new MapLocation(1, 0, 180, 140, 240, 240, 1) { MapId = upper };
+        using (var legacy = new MapAtlasSet(root, [old, other]))
+        {
+            var without = legacy.Search(lowerHud, false, false, upper);
+            var restored = legacy.Search(lowerHud, false, false, upper, recentPosition: pose);
+            check(without.MapId == null && restored.MapId == lower && IsPosition(restored, 300, 260),
+                "没有配准表的旧缓存可按历史图组补回未得票的另一层");
+            check(legacy.Search(blank, false, false, upper, recentPosition: pose).Observation == null,
+                "即使同组只有一个相邻楼层，载入画面也不能沿用旧坐标");
+        }
+        var surface = old with { Id = "Teyvat", Width = BuiltInMapAssets.SurfaceMap.Width,
+            Height = BuiltInMapAssets.SurfaceMap.Height };
+        var place = new MapLayerPlacement("other", -2, -4100, -2110, 3);
+        var target = other with { Placement = place };
+        var far = other with { Id = "Teyvat/LayeredMap_12_-1", Placement = place with { Left = 8000 } };
+        var world = place.ToWorld(new(300, 260));
+        var fromSurface = pose with { MapId = "Teyvat", Tx = (16384 - world.X) * 2 - 120, Ty = (12288 - world.Y) * 2 - 120 };
+        using (var missingLayout = new MapAtlasSet(root, [surface, old]))
+            check(!missingLayout.HasCompetingLayer(fromSurface) && missingLayout.HasCompetingLayer(fromSurface, true),
+                "地表旧缓存没有范围表时，明暗突变强制复核，普通短暂遮挡保留局部恢复");
+        using (var located = new MapAtlasSet(root, [surface, target, far]))
+        {
+            var result = located.Search(lowerHud, false, false, surface.Id, recentPosition: fromSurface);
+            check(result.MapId == lower && IsPosition(result, 300, 260) && !result.Candidates.Contains(far.Id),
+                "地表位置按分层偏移及三倍比例补查，远端同纹理楼层不被历史引入");
+            var remote = fromSurface with { Tx = 16000 };
+            check(located.Search(lowerHud, false, false, surface.Id, recentPosition: remote).Observation == null,
+                "地表历史与当前楼层范围不相交时不补猜");
+        }
+        using (var conflict = new MapAtlasSet(root, [old, old with { Id = lower }]))
+            check(conflict.Search(upperHud, false, false, upper, recentPosition: pose) is { Ambiguous: true, Observation: null },
+                "历史同层也不能打破完全相同地形的平局");
+        var away = maps[1] with { Id = "Teyvat/LayeredMap_23_-2", Placement = place with { GroupId = "23", Left = 7000 } };
+        using var teleported = new MapAtlasSet(root, [old, away]);
+        var afterJump = teleported.Search(lowerHud, false, false, upper, recentPosition: pose);
+        check(afterJump.MapId == away.Id && afterJump.Candidates.Contains(upper) && IsPosition(afterJump, 300, 260),
+            "跨区传送后全局楼层可以击败历史位置");
+        using var magnified = new Mat();
+        Cv2.Resize(lowerHud, magnified, new(480, 480), interpolation: InterpolationFlags.Linear);
+        var attempts = new List<MapCropComparison>();
+        var arrival = teleported.Search(magnified, false, false, upper, compared: attempts.Add, recentPosition: pose);
+        check(attempts.FirstOrDefault()?.Scale == -2 && arrival.MapId == away.Id && IsPosition(arrival, 300, 260)
+            && arrival.Observation?.Region.Size == magnified.Size() && arrival.Candidates.Contains(upper),
+            "传送后已锁定的大选区先按缩小尺度全图重定位，仍保留原像素的玩家坐标");
+    }
+
+    private static void CheckCandidatePriority(string root, IReadOnlyList<MapAsset> maps, Mat hud, Mat upper, Mat lower,
+        Action<bool, string> check)
+    {
+        // 小 HUD 会补查两个独立图组。这些场景刻意不投票，便于验证首轮与补查的边界。
+        using var small = new Mat(hud, new Rect(40, 40, 160, 160));
+        var leader = maps[0] with { Id = "Teyvat/LayeredMap_31_-1", Placement = new("31", -1, 500, 300, 2) };
+        var other = maps[1] with { Id = "Outside", SearchDescriptorsPath = null };
+        MapAsset[] outside = [other, other with { Id = "Outside/-1" },
+            other with { Id = "Island" }, other with { Id = "Island/-1" }];
+        using (var fast = new MapAtlasSet(root, [leader, .. outside]))
+        using (var full = new MapAtlasSet(root, [leader, .. outside]) { UseCandidatePriority = false })
+        {
+            var result = fast.Search(small, false, false, null);
+            var baseline = full.Search(small, false, false, null);
+            check(result.MapId == leader.Id && IsPosition(result, 300, 260) && baseline.MapId == result.MapId
+                && result.Candidates.Count == 1 && baseline.Candidates.Count == 5,
+                "单一强几何解不逐一检索无关场景，完整比对给出同一位置");
+        }
+        var duplicate = leader with { Id = "Teyvat/LayeredMap_42_-2", SearchDescriptorsPath = null,
+            Placement = new("42", -2, 500, 300, 2) };
+        using (var nearby = new MapAtlasSet(root, [leader, duplicate, .. outside]))
+        {
+            var arrival = nearby.Search(small, false, false, null);
+            check(arrival.Ambiguous && arrival.Observation == null && arrival.Candidates.Contains(duplicate.Id),
+                "强解仍按传送落点补查没有投票的异组楼层，重复地形保持隐藏");
+        }
+        // 两张图左半共用走廊，右半和亮度不同。两个几何解都必须真实存在。
+        using var corridor = lower.Clone();
+        var left = new Rect(0, 0, 290, upper.Height);
+        using (var source = new Mat(upper, left))
+        using (var destination = new Mat(corridor, left))
+            source.CopyTo(destination);
+        corridor.ConvertTo(corridor, MatType.CV_8UC3, 1, 50);
+        Cv2.ImWrite(Path.Combine(root, "corridor.png"), corridor);
+        var neighbor = MapAtlasSet.BuildAssets(root, [new("Teyvat/LayeredMap_31_-2", "共用走廊", 0, 0,
+            null, null, "corridor.png") { Placement = new("31", -2, 500, 300, 2) }], default).Single()
+            with { SearchDescriptorsPath = null };
+        using (var fast = new MapAtlasSet(root, [leader, neighbor, .. outside]))
+        using (var full = new MapAtlasSet(root, [leader, neighbor, .. outside]) { UseCandidatePriority = false })
+        {
+            var seen = new List<MapCropComparison>();
+            var result = fast.Search(small, false, false, null, compared: seen.Add);
+            var baseline = full.Search(small, false, false, null);
+            check(result.MapId == leader.Id && IsPosition(result, 300, 260) && baseline.MapId == result.MapId
+                && seen.Any(c => c is { DeferredMaps: 4, Layers.Count: 2 } && c.Layers.All(t => t.Inliers > 0)),
+                "上下层共用走廊时，当前落点、地标、明暗与分区细节一致才省去远处场景");
+        }
+        foreach (var uncertain in new[] { neighbor with { TerrainContrastPath = leader.TerrainContrastPath },
+                     neighbor with { Placement = new("31", -2, 515, 300, 2) } })
+        {
+            using var competing = new MapAtlasSet(root, [leader, uncertain, .. outside]);
+            var result = competing.Search(small, false, false, null);
+            check(result.Candidates.Count == 6, "通道明暗相同或楼层登记位置偏移时仍比较其余场景");
+        }
+        using (var landing = new MapAtlasSet(root, [leader, neighbor, duplicate, .. outside]))
+        {
+            var result = landing.Search(small, false, false, null);
+            check(result.Candidates.Contains(duplicate.Id) && result is { Observation: null, Ambiguous: true },
+                "同组走廊有明显胜者时也不能漏查落点的异组同纹理层");
+        }
+        // 首轮的票投给另一张图，真正的目标只在第二批。旧位置可以命中同样纹理，但不能封住下一批。
+        var weak = maps[1] with { Id = "Remote", SearchDescriptorsPath = leader.SearchDescriptorsPath,
+            SearchPointsPath = leader.SearchPointsPath };
+        var target = leader with { Id = "Outside/-1", SearchDescriptorsPath = null, Placement = null };
+        outside[1] = target;
+        using (var retry = new MapAtlasSet(root, [weak, .. outside]))
+        {
+            var result = retry.Search(small, false, false, null);
+            check(result.MapId == target.Id && IsPosition(result, 300, 260) && result.Candidates.Count == 5,
+                "领先图几何不符时继续检索第二批，从无票楼层找回落点");
+        }
+        using var history = new MapAtlasSet(root, [weak, duplicate, .. outside]);
+        var conflict = history.Search(small, false, false, duplicate.Id);
+        check(conflict.Ambiguous && conflict.Observation == null && conflict.Candidates.Contains(target.Id),
+            "只有历史楼层给出强解也必须复查未投票的新场景，不能沿用旧层");
+    }
+
+    private static void CheckTerrainVariants(string root, Mat upper, Mat lower, Rect region, Action<bool, string> check)
+    {
+        const string id = "Teyvat/LayeredMap_3460401_4";
+        using var stage = new Mat(upper.Height + 20, upper.Width + 50, MatType.CV_8UC3, Scalar.Black);
+        using var shifted = new Mat(stage, new Rect(42, 16, upper.Width, upper.Height));
+        upper.CopyTo(shifted);
+        using var changed = new Mat(shifted, region);
+        using var terrain = new Mat(lower, region);
+        terrain.CopyTo(changed);
+        Cv2.ImWrite(Path.Combine(root, "main.png"), upper);
+        Cv2.ImWrite(Path.Combine(root, "stage.png"), stage);
+        var source = new MapAssetSource(id, "任务阶段", 0, 0, null, null, "main.png")
+            { AlternateImages = ["stage.png", "lower.png", "blank.png"] };
+        var maps = MapAtlasSet.BuildAssets(root, [source], default);
+        check(maps is [{ AdditionalTerrains: 1 }], "只合并能配准的同层阶段图，拒绝其他楼层和无地形图");
+        using var atlas = new MapAtlasSet(root, maps);
+        using var later = Hud(stage, new Rect(region.X + 42, region.Y + 16, region.Width, region.Height));
+        using var original = Hud(upper, region);
+        check(IsPosition(atlas.Search(later, false, false, id), 300, 260)
+            && IsPosition(atlas.Search(original, false, false, id), 300, 260),
+            "不同任务阶段的新地形、原地形都返回主图坐标，抵消裁边偏移");
+
+        using var dim = new Mat();
+        upper.ConvertTo(dim, MatType.CV_8UC3, .42, 6);
+        using var darkHud = Hud(dim, region);
+        using var tracker = new MinimapTracker();
+        var locator = atlas.GetLocator(id);
+        tracker.AcceptAbsolute(original, locator, atlas.Search(original, false, false, id).Observation!, 0);
+        var stable = tracker.Locate(original, locator, false, false, 100, allowGlobalSearch: false);
+        check(stable != null && !tracker.LayerAppearanceChanged, "稳定地形无需重新比较楼层");
+        using var changedPassages = original.Clone();
+        Cv2.Circle(changedPassages, new(65, 78), 9, new Scalar(65, 65, 65), -1);
+        check(tracker.Locate(changedPassages, locator, false, false, 120, allowGlobalSearch: false) != null
+            && !tracker.LayerAppearanceChanged, "单个标记变化不触发切层复核");
+        // 两小段通道的明暗互换，大部分地形仍然吻合，整图平均亮度几乎不变。
+        using var west = new Mat(changedPassages, new Rect(42, 65, 50, 56));
+        using var east = new Mat(changedPassages, new Rect(148, 119, 50, 56));
+        west.ConvertTo(west, MatType.CV_8UC3, .4, 0);
+        east.ConvertTo(east, MatType.CV_8UC3, .4, 120);
+        var partial = tracker.Locate(changedPassages, locator, false, false, 160, allowGlobalSearch: false);
+        check(partial != null && tracker.UsedTemporalMatch && tracker.LayerAppearanceChanged,
+            "共享地形仍可跟踪时，多处通道局部明暗互换也须复核楼层");
+        var darker = tracker.Locate(darkHud, locator, false, false, 200, allowGlobalSearch: false);
+        check(darker == null || tracker.LayerAppearanceChanged, "位置不动但地形整体变暗时不能只靠位移沿用楼层");
+    }
+
+    private static void CheckPassageTone(string root, MapAsset source, MapAsset unrelated, Mat upper, Rect region,
+        Action<bool, string> check)
+    {
+        // 两个楼层使用完全相同的地标表，几何匹配得分相等，只有通道亮度可区分。
+        using var bright = new Mat();
+        upper.ConvertTo(bright, MatType.CV_8UC3, 1, 48);
+        Cv2.ImWrite(Path.Combine(root, "bright.png"), bright);
+        var extra = MapAtlasSet.BuildAssets(root, [new("test", "通道", 0, 0, null, null, "bright.png")], default).Single();
+        var other = source with { Id = "Teyvat/test-bright", TerrainContrastPath = extra.TerrainContrastPath };
+        using var maps = new MapAtlasSet(root, [source, other]);
+        using var before = Hud(upper, region);
+        using var after = Hud(bright, region);
+        check(maps.Search(before, false, false, other.Id).MapId == source.Id
+              && maps.Search(after, false, false, source.Id).MapId == other.Id,
+              "两层轮廓重合时，同一位置的明暗特征可双向确认当前层");
+        using var fading = new Mat();
+        upper.ConvertTo(fading, MatType.CV_8UC3, 1, 24);
+        using var middle = Hud(fading, region);
+        check(maps.Search(middle, false, false, source.Id) is { Observation: null, Ambiguous: true },
+            "重叠通道淡入淡出时证据不足，保持隐藏");
+        // 几何候选只剩下错误层。邻层的明暗与新画面相符，但刻意换掉它的地标，
+        // 确认被投影到该层的坐标既可以否决错层，也不能作为新层的定位结果。
+        var dark = source with { Id = "Teyvat/LayeredMap_18_-1", Placement = new("18", -1, 300, 150, 2) };
+        var brightLayer = unrelated with { Id = "Teyvat/LayeredMap_18_-2", Placement = new("18", -2, 300, 150, 2),
+            TerrainContrastPath = extra.TerrainContrastPath };
+        using var reduced = new MapAtlasSet(root, [dark, brightLayer]);
+        var original = reduced.Search(before, false, false, dark.Id);
+        var seen = new List<MapCropComparison>();
+        var switched = reduced.Search(after, false, false, dark.Id, compared: seen.Add);
+        check(original.MapId == dark.Id, "同组明暗不冲突时保留有地标的原层");
+        if (switched is not { Observation: null, Ambiguous: true })
+            Console.Error.WriteLine(System.Text.Json.JsonSerializer.Serialize(new { switched.MapId, switched.FailureStage,
+                layers = seen.Select(c => c.Layers) }));
+        check(switched is { Observation: null, Ambiguous: true }, "单一几何解仍检查同组通道明暗，不能直接采用相邻层的投影");
+    }
+
+    private static void CheckLayerCacheSelection(string root, MapAsset map, Action<bool, string> check)
+    {
+        // 复用测试地形建立带真实摘要的小清单。只测版本优先级、同版本回退和特征完整性。
+        string Install(string version, bool placement, DateTime modified)
+        {
+            var directory = Directory.CreateDirectory(Path.Combine(root, "MapResources",
+                $"BetterGI-{version}-{Guid.NewGuid():N}")).FullName;
+            string[] ids = ["Teyvat", "MoonCanon", "TempleOfSpace", "TheChasm", "Enkanomiya", "SeaOfBygoneEras",
+                "AncientSacredMountain", "Teyvat/LayeredMap_3110101"];
+            var maps = ids.Select(id => map with
+            {
+                Id = id, SearchPointsPath = null, SearchDescriptorsPath = null,
+                Placement = placement && id.Contains('/') ? new("31101", -1, 300, 420, 1) : null,
+                TerrainContrastPath = placement ? map.TerrainContrastPath : null
+            }).ToArray();
+            var hashes = new Dictionary<string, string>();
+            foreach (var file in new[] { map.KeypointsPath, map.DescriptorsPath, maps[0].TerrainContrastPath }.OfType<string>())
+            {
+                var path = Path.Combine(directory, file);
+                File.Copy(Path.Combine(root, file), path);
+                hashes.Add(file, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))));
+            }
+            var manifest = Path.Combine(directory, "maps-v1.json");
+            File.WriteAllText(manifest, JsonSerializer.Serialize(new { Maps = maps, Hashes = hashes }));
+            File.SetLastWriteTimeUtc(manifest, modified);
+            return directory;
+        }
+
+        BuiltInMapAssets.CachedMap? Find() => BuiltInMapAssets.FindCachedAsync(root, default).GetAwaiter().GetResult();
+        var now = DateTime.UtcNow;
+        var rich = Install("1.0.28", true, now.AddDays(-2));
+        var old = Install("1.0.28", false, now);
+        check(Find() is { HasLayerLayout: true } selected && selected.Directory == rich,
+            "同版本还原旧清单后仍优先使用已验证的分层索引");
+        File.WriteAllText(Path.Combine(rich, map.TerrainContrastPath!), "invalid");
+        check(Find() is { HasLayerLayout: false, HasMultipleMaps: true } fallback && fallback.Directory == old,
+            "分层明暗特征损坏时回退同版本旧多地图");
+        var newer = Install("1.0.29", false, now.AddDays(-3));
+        check(Find()?.Directory == newer, "资源版本优先于目录时间");
+    }
+
+    private static void CheckRelativePosition(Mat upper, Mat lower, Rect region, Action<bool, string> check)
+    {
+        using var guide = Hud(upper, region);
+        using var shifted = Hud(upper, new(region.X + 18, region.Y - 12, 240, 240));
+        using var game = new Mat();
+        Cv2.Resize(shifted, game, new(152, 152), interpolation: InterpolationFlags.Area);
+        using var noArrow = new Mat(upper, region);
+        using var unrelated = Hud(lower, region);
+        using var flat = new Mat(upper.Size(), MatType.CV_8UC3, Scalar.All(110));
+        using var featureless = Hud(flat, region);
+        using var lowerFloor = new Mat();
+        upper.ConvertTo(lowerFloor, MatType.CV_8UC3, 1, 42);
+        using var sameWalls = Hud(lowerFloor, region);
+        static MinimapOverlap? Read(Mat image) => MinimapOverlap.Read(image, new(0, 0, image.Width, image.Height));
+        var a = Read(guide);
+        var b = Read(game);
+        var projected = a != null && b != null && a.ProjectTo(b) is { } p ? b.View.ToMinimap(p) : (MapPoint?)null;
+        check(projected is { } at && Math.Abs(at.X - 102 * 152d / 240) < 2 && Math.Abs(at.Y - 132 * 152d / 240) < 2,
+            "未收录地形可用两路重叠区域直接投影，保留游戏选区尺度和偏移");
+        check(Read(unrelated) is { } away && a!.ProjectTo(away) == null, "相同位置的箭头不能把两片不同地形连起来");
+        check(Read(sameWalls) is { } dark && a!.ProjectTo(dark) == null, "共用轮廓但通道亮度不同的两层不直接投影");
+        check(Read(noArrow) == null && Read(featureless) == null, "无箭头或只有箭头都不能生成相对位置");
+    }
+
+    private static void CheckRotatingAnchor(Mat atlas, Rect region, Action<bool, string> check)
+    {
+        // 同一处地形只旋转箭头。外接框中心会随箭尖摆动，测试输出的实际定位锚点。
+        using var terrain = new Mat(atlas, region);
+        using var gray = new Mat();
+        using var image = new Mat();
+        Cv2.CvtColor(terrain, gray, ColorConversionCodes.BGR2GRAY);
+        Cv2.Resize(gray, gray, new(360, 360));
+        Cv2.CvtColor(gray, image, ColorConversionCodes.GRAY2BGR);
+        var worst = 0d;
+        for (var degrees = 0; degrees < 360; degrees += 15)
+        {
+            var a = degrees * Math.PI / 180;
+            Point At(int x, int y) => new(180 + (int)Math.Round(x * Math.Cos(a) - y * Math.Sin(a)),
+                180 + (int)Math.Round(x * Math.Sin(a) + y * Math.Cos(a)));
+            using var hud = image.Clone();
+            Cv2.FillPoly(hud, [new[] { At(0, -24), At(18, 21), At(0, 11), At(-18, 21) }], new Scalar(255, 220, 20));
+            var view = MinimapOverlap.Read(hud, new(0, 0, hud.Width, hud.Height));
+            if (view?.View.PlayerPixel is not { } p) throw new Exception($"放大箭心丢失，角度 {degrees}");
+            worst = Math.Max(worst, Math.Sqrt(Math.Pow(p.X - 180, 2) + Math.Pow(p.Y - 180, 2)));
+        }
+        check(worst < 2, $"放大 HUD 原地转向 24 个角度，最大箭心偏差 {worst:0.00} 像素");
+        check(MinimapOverlap.Read(image, new(0, 0, 360, 360)) == null, "放大地形移除箭头后没有相对定位锚点");
+        var rejected = 0;
+        for (var degrees = 0; degrees < 360; degrees += 15)
+        {
+            var angle = degrees * Math.PI / 180;
+            Point At(int x, int y) => new(180 + (int)Math.Round(x * Math.Cos(angle) - y * Math.Sin(angle)),
+                180 + (int)Math.Round(x * Math.Sin(angle) + y * Math.Cos(angle)));
+            using var hud = image.Clone();
+            Cv2.FillConvexPoly(hud, [At(0, -24), At(18, 19), At(-18, 19)], new Scalar(255, 220, 20));
+            using var small = new Mat();
+            Cv2.Resize(hud, small, new(152, 152), interpolation: InterpolationFlags.Area);
+            if (MinimapOverlap.Read(small, new(0, 0, 152, 152)) == null) rejected++;
+        }
+        check(rejected == 24, $"缩小的实心三角不能替代玩家箭头，拒绝 {rejected}/24 个角度");
+    }
 
     private static Mat Terrain(int seed)
     {

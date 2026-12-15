@@ -2,6 +2,7 @@
 import argparse
 import concurrent.futures
 import hashlib
+import itertools
 import json
 import shutil
 import subprocess
@@ -66,11 +67,16 @@ def prepare(clip, media, output, fetch):
     elif not src.is_file() or digest(src) != clip["sha256"]:
         raise ValueError(f"Missing or different original: {src}")
     entries = []
-    frames = list(clip["frames"])
+    frames = list(clip["frames"]) + [dict(frame, checkOnly=True) for frame in clip.get("followUps", [])]
     sequence = clip.get("sequence")
     if sequence:
         times = range(sequence["startMs"], sequence["endMs"] + 1, sequence["stepMs"])
-        frames += [dict(ms=t, sequence=True, pngSha256=h) for t, h in zip(times, sequence["pngSha256"], strict=True)]
+        for t, h in zip(times, sequence["pngSha256"], strict=True):
+            # 只核对已确认的画面区间，切层淡入淡出期间不推断标签。
+            truth = [r["expected"] for r in sequence.get("expectedRanges", []) if r["startMs"] <= t <= r["endMs"]]
+            if len(truth) > 1:
+                raise ValueError(f"Overlapping floor labels: {clip['id']} {t}")
+            frames.append(dict(ms=t, sequence=True, pngSha256=h, expected=truth[0] if truth else None))
     for frame in frames:
         relative = Path(clip["id"]) / f"{frame['ms']:07d}.png"
         path = output / relative
@@ -98,24 +104,103 @@ def prepare(clip, media, output, fetch):
     return entries
 
 
+def motion_clips(spec):
+    # 本组只需每个落点的五张原片。允许把它们生成在独立目录，避免再复制完整语料。
+    motion = spec["teleportMotion"]
+    if set(motion) != set(spec["teleportProbes"]):
+        raise ValueError("Motion samples must cover each pinned teleport location.")
+    for clip in spec["clips"]:
+        frames = []
+        for frame in clip["frames"]:
+            file = f"{clip['id']}/{frame['ms']:07d}.png"
+            if file not in motion:
+                continue
+            frames.append(frame)
+            for dt in (100, 200, 300, 1000):
+                frames.append(dict(ms=frame["ms"] + dt, pngSha256=motion[file][str(dt)]["pngSha256"]))
+        if frames:
+            yield dict(clip, frames=frames, sequence=None, followUps=[])
+
+
+def teleport_frames(probes, hashes, moving=False):
+    # 输入只携带图片、摘要和送帧时间。评分单独从原片清单读取地图及位置。
+    if len(probes) < 2 or len(set(probes)) != len(probes):
+        raise ValueError("Teleport probes must contain distinct source images.")
+    times = (0, 100, 1000, 1100, 1200, 1300, 1400)
+    if moving:
+        times += (2100,)
+    for i, (a, b) in enumerate(itertools.combinations(probes, 2)):
+        for part, (start, end) in enumerate(((a, b), (b, a)), 1):
+            for ms in times:
+                file = start if ms <= 1000 else end
+                if moving:
+                    clip, filename = file.split("/")
+                    offset = ms if ms <= 1000 else ms - 1100
+                    file = f"{clip}/{int(Path(filename).stem) + offset:07d}.png"
+                prefix = "moving" if moving else "teleport"
+                yield dict(file=file, sha256=hashes[file], bvid=f"{prefix}-{i}", part=part, ms=ms)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--media", type=Path, required=True)
+    parser.add_argument("--media", type=Path, nargs="+", required=True,
+                        help="Search local video folders in order. Download missing clips to the first folder.")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--manifest", type=Path, default=MANIFEST)
     parser.add_argument("--fetch", action="store_true", help="Download hash-checked public source videos")
+    parser.add_argument("--moving-teleports", action="store_true", help="Prepare just the time-varying teleport replay")
     args = parser.parse_args()
-    args.media.mkdir(parents=True, exist_ok=True)
+    args.media[0].mkdir(parents=True, exist_ok=True)
     args.output.mkdir(parents=True, exist_ok=True)
-    spec = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    spec = json.loads(args.manifest.read_text(encoding="utf-8"))
+    def prepare_clip(clip):
+        # 跨清单留验复用原片，无需把各版的媒体复制到同一个文件夹。
+        first = args.media[0]
+        if not (first / (clip["id"] + ".mp4")).exists():
+            for media in args.media[1:]:
+                if (media / (clip["id"] + ".mp4")).is_file():
+                    return prepare(clip, media, args.output, False)
+        return prepare(clip, first, args.output, args.fetch)
+
+    clips = motion_clips(spec) if args.moving_teleports else spec["clips"]
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
-        batches = list(pool.map(lambda clip: prepare(clip, args.media, args.output, args.fetch), spec["clips"]))
+        batches = list(pool.map(prepare_clip, clips))
     rows = [row for batch in batches for row in batch]
-    stills = [r for r in rows if not r.get("sequence")]
-    reference = [r for r in stills if r["split"] == "reference"]
+    hashes = {row["file"]: row["sha256"] for row in rows}
+    if args.moving_teleports:
+        routes = list(teleport_frames(spec["teleportProbes"], hashes, moving=True))
+        (args.output / "teleports-moving.json").write_text(json.dumps(routes, indent=2), encoding="utf-8")
+        print(f"moving teleports: {len(routes)} from {len(hashes)} original frames")
+        return
+    stills = [r for r in rows if not r.get("sequence") and not r.get("checkOnly")]
+    reference = [r for r in stills if r["split"] == "reference"] or stills
     # 同顺序的 36 个分层采样点，每轮分别报告两路尾延迟。
-    paired = [reference[i * len(reference) // 36] for i in range(36)]
-    cases = [dict(name=case["name"], steps=[dict(step, file=f"{case['clip']}/{step['ms']:07d}.png")
-                                             for step in case["steps"]]) for case in spec["freshnessCases"]]
+    count = min(36, len(reference))
+    paired = [reference[i * len(reference) // count] for i in range(count)]
+    # 拼接传送场景时，回放时钟与原片时间分开，不能把跨分集的剪接当成自然移动。
+    cases = []
+    if "teleportProbes" in spec:
+        routes = list(teleport_frames(spec["teleportProbes"], hashes))
+        (args.output / "teleports.json").write_text(json.dumps(routes, indent=2), encoding="utf-8")
+        print(f"teleports: {len(routes)}")
+    probes = spec.get("overlapProbes", [])
+    if probes:
+        overlap = [dict(probe, sha256=hashes[probe["file"]]) for probe in probes]
+        # 固定框沿用独立图块标注的原片范围。自动裁切的变化不能改变手动配准的输入。
+        probe_files = {p["file"] for p in probes}
+        if "overlapHud" in spec:
+            for frame in stills:
+                if frame["file"] in probe_files:
+                    frame["overlapHud"] = spec["overlapHud"]
+        (args.output / "overlap.json").write_text(json.dumps(overlap, indent=2), encoding="utf-8")
+        print(f"overlap: {len(overlap)}")
+    for case in spec.get("freshnessCases", []):
+        steps = []
+        for step in case["steps"]:
+            clip = step.get("clip") or case["clip"]
+            file = f"{clip}/{step.get('sampleMs', step['ms']):07d}.png"
+            steps.append(dict(step, file=file, sha256=hashes[file]))
+        cases.append(dict(name=case["name"], steps=steps))
     for name, data in [("freshness", cases), ("frames", stills), ("challenge", [r for r in stills if r["split"] == "challenge"]), ("diagnose", [r for r in stills if "hud" in r]), ("dual", paired),
                        ("sequences", [r for r in rows if r.get("sequence")])]:
         (args.output / (name + ".json")).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")

@@ -35,6 +35,7 @@ public sealed class MinimapTracker : IDisposable
     private const int DefaultSearchRadius = 32;
     private long? _lastObservedPlayerAt;
     public bool UsedTemporalMatch { get; private set; }
+    public bool LayerAppearanceChanged { get; private set; }
     public double TrackingConfidence { get; private set; }
     public string MatchState { get; private set; } = "idle";
     private double _motionConfidence;
@@ -70,6 +71,7 @@ public sealed class MinimapTracker : IDisposable
         bool fixedPlayerCenter = false, bool allowGlobalSearch = true)
     {
         UsedTemporalMatch = false;
+        LayerAppearanceChanged = false;
         MatchState = "searching";
         _currentArrow = null;
         _arrowRegion = null;
@@ -100,6 +102,7 @@ public sealed class MinimapTracker : IDisposable
         _lastObservedPlayerAt = timestamp;
         _arrowRegion = null; _currentArrow = null;
         UsedTemporalMatch = false;
+        LayerAppearanceChanged = false;
         TrackingConfidence = observation.Location.Confidence;
         return WithHeading(frame, Remember(frame, locator, observation, timestamp), timestamp);
     }
@@ -111,6 +114,7 @@ public sealed class MinimapTracker : IDisposable
         var arrow = _arrowRegion == observation.Region ? _currentArrow
             : MapLocator.DetectArrow(crop, location.PlayerPixel ?? new(location.Width / 2d, location.Height / 2d), true);
         if (arrow?.PixelCenter != null) _lastObservedPlayerAt = timestamp;
+        location = MinimapDetector.RefinePlayerPixel(crop, location);
         return observation with { Location = location with
         {
             PlayerHeading = arrow == null ? null : VisualDirectionTrack.Normalize(arrow.Angle + Math.Atan2(location.B, location.A) * 180 / Math.PI),
@@ -137,7 +141,16 @@ public sealed class MinimapTracker : IDisposable
             // 地形仍可频繁重锚；沿用游戏玩家像素的期限只从最后一次真正看见箭头算起。
             var mayReuseAnchor = fixedPlayerCenter && _lastObservedPlayerAt is { } seen
                 && timestamp - seen <= ReferenceLifetimeMs;
-            var player = _currentArrow?.PixelCenter ?? (mayReuseAnchor ? anchor : (MapPoint?)null);
+            // 攻略放大 HUD 后，蓝色楼层标记可能粘在箭头上。只从本帧可见轮廓补箭心，
+            // 不把位置可信度当作方向可信度，仍须独立通过地形验证。
+            var player = _currentArrow?.PixelCenter;
+            if (player == null && referenceFresh && crop.Channels() == 3)
+            {
+                var body = MinimapDetector.FindPlayerCenter(crop, anchor, Math.Min(crop.Width, crop.Height) / 2d);
+                if (body is { } center && !MinimapDetector.IsMapSymbol(crop, center)) player = center;
+            }
+            var visiblePlayer = player != null;
+            if (player == null && mayReuseAnchor) player = anchor;
             if (player is { } currentAnchor)
             {
                 var temporalStarted = Stopwatch.GetTimestamp();
@@ -147,6 +160,7 @@ public sealed class MinimapTracker : IDisposable
                 {
                     _lastShift = (motion.Shift, timestamp);
                     var delta = motion.Shift; _motionConfidence = motion.Confidence;
+                    if (!allowGlobalSearch) LayerAppearanceChanged = HasLayerChange(gray, icons, delta);
                     var dx = delta.X * crop.Width / gray.Width; var dy = delta.Y * crop.Height / gray.Height;
                     var p = previous.Location;
                     tracked = previous with { Location = p with { Tx = p.Tx - p.A * dx + p.B * dy, Ty = p.Ty - p.B * dx - p.A * dy, PlayerPixel = currentAnchor } };
@@ -162,9 +176,23 @@ public sealed class MinimapTracker : IDisposable
                     var fix = MapLocator.LocateCropped(crop, useLocal ? _local : null, useGlobal ? locator : null,
                         out local, out global, playerPixel: currentAnchor, retrySmall: tracked == null);
                     if (useGlobal && (fix == null || global != default)) _lastAttempt = timestamp;
-                    if (fix != null) return Remember(frame, locator, new(previous.Region, fix), timestamp);
+                    if (fix != null)
+                    {
+                        // 缩放动画下无法用平移跟踪。若本帧邻域已解出位姿，先消除缩放和位移，
+                        // 只有对齐后确实改变或可见地形不足时才重新做跨图检索。
+                        if (!allowGlobalSearch && tracked == null)
+                            LayerAppearanceChanged = !referenceFresh ||
+                                HasLayerChange(gray, icons, default, previous.Location, fix);
+                        return Remember(frame, locator, new(previous.Region, fix), timestamp);
+                    }
                     if (tracked == null)
+                    {
                         MatchState = useGlobal ? "atlas_not_matched" : useLocal ? "local_not_matched" : "local_search_throttled";
+                        // 看得见玩家，地形却连邻域也匹配不上。此时只标记值得尽早全图搜索，
+                        // 不能据此沿用坐标，也不能把黑屏、被遮挡的箭头当成传送。
+                        if (!allowGlobalSearch && visiblePlayer && referenceFresh && useLocal)
+                            LayerAppearanceChanged = HasLayerChange(gray, icons, default);
+                    }
                 }
             }
             if (tracked != null) { UsedTemporalMatch = true; MatchState = "terrain_tracked"; return tracked; }
@@ -222,6 +250,45 @@ public sealed class MinimapTracker : IDisposable
     {
         using var gray = new Mat(); Cv2.CvtColor(crop, gray, ColorConversionCodes.BGR2GRAY);
         var result = new Mat(); Cv2.Resize(gray, result, new(256, 256)); return result;
+    }
+
+    // 切层可能仅有几段通道同时亮起、变暗。即使共享的墙体仍可跟踪，也要检查
+    // 已对齐的整个环带。分块统计能排除单个标记，仅用于触发本帧独立复核。
+    private bool HasLayerChange(Mat gray, Mat icons, MapPoint delta, MapLocation? from = null, MapLocation? to = null)
+    {
+        var old = _gray!.AsRows<byte>();
+        var current = gray.AsRows<byte>();
+        var previousMask = _icons!.AsRows<byte>();
+        var mask = icons.AsRows<byte>();
+        var dx = (int)Math.Round(delta.X);
+        var dy = (int)Math.Round(delta.Y);
+        Span<byte> changes = stackalloc byte[64];
+        changes.Clear();
+        var changed = 0;
+        var blocks = 0;
+        var samples = 0;
+        for (var y = 28; y <= 228; y += 4)
+        for (var x = 28; x <= 228; x += 4)
+        {
+            var u = x + dx;
+            var v = y + dy;
+            if (from != null && to != null)
+            {
+                var p = from.ToAtlas(new((x + .5) * from.Width / 256 - .5, (y + .5) * from.Height / 256 - .5));
+                var q = to.ToMinimap(p);
+                u = (int)Math.Floor((q.X + .5) * 256 / to.Width);
+                v = (int)Math.Floor((q.Y + .5) * 256 / to.Height);
+                if ((uint)u >= 256 || (uint)v >= 256) continue;
+            }
+            static int Radius2(int a, int b) => (a - 128) * (a - 128) + (b - 128) * (b - 128);
+            if (Radius2(x, y) is < 1024 or > 10000 || Radius2(u, v) is < 1024 or > 10000
+                || previousMask[y][x] != 0 || mask[v][u] != 0) continue;
+            samples++;
+            if (Math.Abs(current[v][u] - old[y][x]) <= 28) continue;
+            changed++;
+            if (++changes[y / 32 * 8 + x / 32] == 16) blocks++;
+        }
+        return samples < 256 || changed > samples * .35 || blocks >= 4 && changed > samples * .08;
     }
 
     // 多块地形必须一致平移；中心箭头、圆周边框以及少数固定图标不参与投票。

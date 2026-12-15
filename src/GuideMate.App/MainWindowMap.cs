@@ -266,7 +266,7 @@ public sealed partial class MainWindow
         _mapRunning = false; _mapGeneration++; _mapTimer.Stop(); _guideMapTimer.Stop(); _mapVisibilityTimer.Stop();
         _mapLoadCancellation?.Cancel();
         UpdateMapTrackingButtons();
-        ResetMapLane(_guideMap); ResetMapLane(_gameMap); HideMapMarker("tracking_stopped");
+        ResetMapLane(_guideMap); ResetMapLane(_gameMap); _relativeFix = null; HideMapMarker("tracking_stopped");
         TraceMap("tracking_stop");
         DisposeStoppedMap();
         _mapStatus.Text = "地图跟随已停止。";

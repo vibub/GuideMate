@@ -4,6 +4,18 @@ using GuideMate.Core;
 using GuideMate.Vision;
 using OpenCvSharp;
 
+if (args.Length == 2 && args[0] == "--map-overlap-switches")
+{
+    MapCorpus.CheckOverlap(args[1]);
+    return;
+}
+
+if (args.Length == 4 && args[0] == "--prepare-map-layer-probes")
+{
+    await MapCorpus.PrepareLayerProbesAsync(args[1], args[2], args[3]);
+    return;
+}
+
 if (args.Length == 3 && args[0] == "--prepare-map-corpus-atlas")
 {
     await MapCorpus.PrepareAtlasAsync(args[1], args[2]);

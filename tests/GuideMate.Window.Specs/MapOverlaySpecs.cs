@@ -77,6 +77,21 @@ internal static class MapOverlaySpecs
             Update(moved, new(100, 100));
             Pump();
             Check(IsWindowVisible(handle) && IsPlacedAt(moved) && GetForegroundWindow() == foreground, "重新显示时恢复地图边界且不抢焦点");
+            var setHeading = type.GetMethod("SetHeading")!;
+            setHeading.Invoke(marker, [42d, location]);
+            Update(moved, new(100, 100));
+            Check(canvas.Children[0] is System.Windows.Shapes.Polygon, "有可靠朝向时显示箭头");
+            // 192 像素归一图比这张游戏截图大。投回物理像素时还要计入偏离裁切中心的箭心和 DPI。
+            var view = new MapLocation(1.5, 0, .25, .25, 128, 128, 1) { PlayerPixel = new(61, 66) };
+            var hud = new System.Drawing.Rectangle(200, 210, 128, 128);
+            setHeading.Invoke(marker, [null, view]);
+            update.Invoke(marker, [hud, view, new MapPoint(view.Position.X + 24, view.Position.Y - 15)]);
+            Pump();
+            var dpi = VisualTreeHelper.GetDpi(marker);
+            Check(ReferenceEquals(canvas.Children[0], dot) && IsPlacedAt(hud)
+                && Math.Abs((Canvas.GetLeft(dot) + 5) * dpi.DpiScaleX - 77) < .1
+                && Math.Abs((Canvas.GetTop(dot) + 5) * dpi.DpiScaleY - 56) < .1,
+                "相对定位清掉旧箭头，圆点按游戏截图实际像素和箭心落位");
             Console.WriteLine($"PASS {checks} isolated desktop map overlay checks; not a Genshin or physical-input test");
         }
         finally { marker?.Close(); background.Close(); }

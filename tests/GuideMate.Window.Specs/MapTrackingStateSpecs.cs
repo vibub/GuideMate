@@ -209,12 +209,14 @@ internal static class MapTrackingStateSpecs
                 using var undergroundHud = undergroundCrop.Clone();
                 Cv.Cv2.FillPoly(undergroundHud, [new Cv.Point[] { new(126, 108), new(135, 131), new(126, 125), new(117, 131) }],
                     new Cv.Scalar(255, 220, 20));
-                var locateScene = windowType.GetMethod("LocateMapScene", methods)!;
+                var locateScene = windowType.GetMethod("LocateMapSceneAt", methods)!;
+                // 这里检查调度门槛。实际工作线程耗时由双路回放单独测量，不能改变测试用例的送帧间隔。
+                Func<long> freshAge = () => 0L;
                 var sceneState = locateScene.ReturnType.GetProperty("MatchState")!;
                 var sceneConfirmed = locateScene.ReturnType.GetProperty("SceneConfirmed")!;
                 (string State, string? Id) SceneSample(Cv.Mat frame, long time)
                 {
-                    var result = locateScene.Invoke(null, [guide, Get<int>(guide, "Revision"), frame, atlasSet, false, false, false, time])!;
+                    var result = locateScene.Invoke(null, [guide, Get<int>(guide, "Revision"), frame, atlasSet, false, false, false, time, null, freshAge])!;
                     var location = (observation.GetValue(result) as MinimapObservation)?.Location;
                     var state = (string)sceneState.GetValue(result)!;
                     if (state == "map_local_recovered")
@@ -232,9 +234,21 @@ internal static class MapTrackingStateSpecs
                 reset.Invoke(null, [guide]);
                 Check(SceneSample(firstHud, seek + 240) == ("map_confirmation_pending", null)
                     && SceneSample(undergroundHud, seek + 340) == ("map_confirmation_pending", null)
-                    && SceneSample(undergroundHud, seek + 440) == ("map_search_throttled", null)
-                    && SceneSample(undergroundHud, seek + 640) == ("map_confirmed", floorId),
-                    "提前复核发现不同楼层后恢复300毫秒搜索间隔，仍须两次同层匹配");
+                    && SceneSample(undergroundHud, seek + 420) == ("map_search_throttled", null)
+                    && SceneSample(undergroundHud, seek + 440) == ("map_confirmed", floorId),
+                    "提前复核正逢跨层传送时，新楼层在100毫秒后独立确认");
+                reset.Invoke(null, [guide]);
+                Check(SceneSample(firstHud, seek) == ("map_confirmation_pending", null)
+                    && SceneSample(undergroundHud, seek + 100) == ("map_confirmation_pending", null)
+                    && SceneSample(firstHud, seek + 200) == ("map_confirmation_pending", null)
+                    && SceneSample(firstHud, seek + 300) == ("map_search_throttled", null)
+                    && SceneSample(firstHud, seek + 500) == ("map_confirmed", "Teyvat"),
+                    "反复跳层仍恢复300毫秒间隔，不无限提前复核");
+                reset.Invoke(null, [guide]);
+                Check(SceneSample(firstHud, seek) == ("map_confirmation_pending", null)
+                    && SceneSample(firstHud, seek + 3000) == ("map_confirmation_pending", null)
+                    && SceneSample(firstHud, seek + 3100) == ("map_confirmed", "Teyvat"),
+                    "长载入前未确认的位置不能与新帧拼成确认");
                 reset.Invoke(null, [guide]);
                 Check(SceneSample(firstHud, seek + 800) == ("map_confirmation_pending", null)
                     && SceneSample(firstHud, seek + 900) == ("map_confirmed", "Teyvat"),
@@ -299,18 +313,230 @@ internal static class MapTrackingStateSpecs
                 var resultAtWorker = core.Invoke(null, [game, Get<int>(game, "Revision"), shiftedHud, atlasSet,
                     false, false, false, 13400L, (Func<long>)(() => 15)])!;
                 var delivery = windowType.GetMethod("CheckMapDeliveryAge", methods)!;
+                var hasPending = windowType.GetMethod("HasPendingMapSample", methods)!;
                 var resultAtUi = delivery.Invoke(null, [game, resultAtWorker, 501L, 500])!;
                 Check(observation.GetValue(resultAtWorker) is MinimapObservation && observation.GetValue(resultAtUi) == null
+                    && Get<long?>(game, "WorkerLocationTime") == null
                     && Get<MinimapObservation>(game, "PendingRegion").Location.MapId == "Teyvat"
                     && Recheck(undergroundHud, 13910, 30) == null
                     && Recheck(undergroundHud, 14220, 30)?.MapId == floorId,
                     "UI 收到结果时才过期也要降为提示，新画面已切层时隐藏直到新层确认");
+                reset.Invoke(null, [game]);
+                var queued = core.Invoke(null, [game, Get<int>(game, "Revision"), firstHud, atlasSet,
+                    false, false, false, 15000L, freshAge])!;
+                bool PendingAtDelivery(long age)
+                {
+                    var result = delivery.Invoke(null, [game, queued, age, 500])!;
+                    return (bool)hasPending.Invoke(null, [game, result, 15000L, 15000L + age])!;
+                }
+                Check(PendingAtDelivery(1799) && !PendingAtDelivery(1800),
+                    "界面排队也计入绝对候选的1.8秒时限，到期不能保留传送前的裁切");
+                Check(Recheck(firstHud, 16800, 30) == null && Recheck(firstHud, 16900, 30)?.MapId == "Teyvat",
+                    "新截图与待确认位置恰隔1.8秒，即使地形相同也从第一帧重新确认");
+                reset.Invoke(null, [game]);
+                Check(Recheck(firstHud, 17000, 1300) == null && Recheck(firstHud, 18799, 30)?.MapId == "Teyvat",
+                    "短于1.8秒的慢搜索提示仍可由新截图复核");
                 Set(game, "LiveCapture", false);
 
                 var referenceExpiry = firstUnderground + 1520 + 2500;
                 Check(SceneSample(blank, referenceExpiry - 40) == ("map_local_retry_pending", null)
                     && SceneSample(farHud, referenceExpiry + 40) == ("map_confirmation_pending", null),
                     "绝对参考在两帧之间过期时，恢复仍须重新绝对定位");
+
+                var jump = referenceExpiry + 500;
+                reset.Invoke(null, [guide]);
+                Check(SceneSample(undergroundHud, jump) == ("map_confirmation_pending", null)
+                    && Get<long?>(guide, "WorkerLocationTime") == null
+                    && SceneSample(undergroundHud, jump + 100) == ("map_confirmed", floorId)
+                    && Get<long?>(guide, "WorkerLocationTime") == jump + 100,
+                    "只有本路两帧确认的位置才能成为历史，切换来源清除原历史");
+                Check(SceneSample(blank, jump + 500) == ("map_local_retry_pending", null)
+                    && SceneSample(farHud, jump + 580) == ("map_confirmation_pending", null)
+                    && Get<long?>(guide, "WorkerLocationTime") == null
+                    && SceneSample(farHud, jump + 680) == ("map_confirmed", "Teyvat")
+                    && Math.Abs(Get<MapLocation>(guide, "WorkerLocation").Position.X - 870) < 3,
+                    "地下传送到远处地表，载入帧隐藏，新位置清除旧提示并独立确认");
+                Check(SceneSample(undergroundHud, jump + 3300) == ("map_confirmation_pending", null)
+                    && SceneSample(undergroundHud, jump + 3400) == ("map_confirmed", floorId),
+                    "超出历史有效期传送到另一层时直接全局搜索，不等待旧参考局部重试");
+                Check(SceneSample(firstHud, jump + 3600) == ("map_confirmation_pending", null)
+                    && SceneSample(firstHud, jump + 3700) == ("map_confirmed", "Teyvat"),
+                    "刚锁定地下层后地形突变且玩家可见，当帧搜索落点，复核前不显示");
+
+                // 位置和建筑线条都不变，只有楼层明暗不同。零位移不能确认原楼层。
+                const string lowerId = "Teyvat/LayeredMap_3110102";
+                using var dim = new Cv.Mat();
+                underground.ConvertTo(dim, Cv.MatType.CV_8UC3, .42, 5);
+                Cv.Cv2.ImWrite(Path.Combine(sceneDirectory, "dim.png"), dim);
+                var darker = MapAtlasSet.BuildAssets(sceneDirectory,
+                    [new(lowerId, "同轮廓下层", 0, 0, null, null, "dim.png")], default).Single();
+                using var shared = new MapAtlasSet(sceneDirectory, [maps[1], darker]);
+                using var dimTerrain = new Cv.Mat(dim, new Cv.Rect(36, 47, 240, 240));
+                using var dimHud = dimTerrain.Clone();
+                Cv.Cv2.FillPoly(dimHud, [new Cv.Point[] { new(126, 108), new(135, 131), new(126, 125), new(117, 131) }],
+                    new Cv.Scalar(255, 220, 20));
+                string? SwitchLevel(Cv.Mat frame, long clock)
+                {
+                    var result = core.Invoke(null, [guide, Get<int>(guide, "Revision"), frame, shared,
+                        false, false, false, clock, (Func<long>)(() => 25)]);
+                    return (observation.GetValue(result) as MinimapObservation)?.Location.MapId;
+                }
+                reset.Invoke(null, [guide]);
+                Check(SwitchLevel(undergroundHud, 0) == null && SwitchLevel(undergroundHud, 100) == floorId
+                    && SwitchLevel(dimHud, 200) == null && SwitchLevel(dimHud, 300) == lowerId
+                    && SwitchLevel(undergroundHud, 400) == null && SwitchLevel(undergroundHud, 500) == floorId,
+                    "同一位置无黑帧往返切层，亮暗两种地形都要先隐藏再确认新层");
+
+                reset.Invoke(null, [game]);
+                using var featureless = new Cv.Mat(240, 240, Cv.MatType.CV_8UC3, new Cv.Scalar(55, 55, 55));
+                Cv.Cv2.FillPoly(featureless, [new Cv.Point[] { new(126, 108), new(135, 131), new(126, 125), new(117, 131) }],
+                    new Cv.Scalar(255, 220, 20));
+                Set(game, "LiveCapture", true);
+                Check(Recheck(undergroundHud, 21000, 25) == null && Recheck(undergroundHud, 21100, 25)?.MapId == floorId
+                    && Recheck(featureless, 21600, 220) == null && Get<bool>(game, "WorkerCanRetryTerrain")
+                    && Recheck(firstHud, 21840, 25) == null && Get<MinimapObservation?>(game, "PendingRegion")?.Location.MapId == "Teyvat"
+                    && Recheck(firstHud, 21940, 25)?.MapId == "Teyvat",
+                    "已锁定层的地形明显变化，过渡帧耗时超过局部重试窗口仍可提前搜索，落地要再确认");
+                reset.Invoke(null, [game]);
+                Check(Recheck(undergroundHud, 22000, 25) == null && Recheck(undergroundHud, 22100, 25)?.MapId == floorId
+                    && Recheck(featureless, 22600, 501) == null && !Get<bool>(game, "WorkerCanRetryTerrain"),
+                    "已过期的游戏过渡帧不能启用提前重试");
+                reset.Invoke(null, [game]);
+                Check(Recheck(featureless, 23000, 220) == null && !Get<bool>(game, "WorkerCanRetryTerrain"),
+                    "没有已锁定楼层时，慢搜索失败保持常规间隔");
+                Set(game, "LiveCapture", false);
+                reset.Invoke(null, [game]);
+                Check(Recheck(featureless, 24000, 12) == null && Get<bool>(game, "WorkerCanRetryTerrain")
+                    && Recheck(undergroundHud, 24080, 12) == null && Get<MinimapObservation?>(game, "PendingRegion") == null
+                    && Recheck(undergroundHud, 24100, 25) == null && Recheck(undergroundHud, 24200, 25)?.MapId == floorId,
+                    "快速地形失败可在 100 毫秒后重试，仍需两帧独立匹配");
+                reset.Invoke(null, [game]);
+                Check(Recheck(featureless, 25000, 12) == null && Recheck(featureless, 25100, 12) == null
+                    && !Get<bool>(game, "WorkerCanRetryTerrain") && Recheck(firstHud, 25200, 10) == null
+                    && Get<MinimapObservation?>(game, "PendingRegion") == null,
+                    "连续失败不连发快速搜索");
+                Check(Recheck(undergroundHud, 25300, 10) == null
+                    && Get<MinimapObservation?>(game, "PendingRegion")?.Location.MapId == floorId
+                    && Recheck(undergroundHud, 25400, 10)?.MapId == floorId,
+                    "过渡画面提前重试失败不推迟原定搜索，落地仍要两帧确认");
+                reset.Invoke(null, [game]);
+                Check(Recheck(featureless, 26000, 12) == null && Recheck(featureless, 26275, 12) == null
+                    && Recheck(firstHud, 26300, 10) == null && Get<MinimapObservation?>(game, "PendingRegion") == null
+                    && Recheck(firstHud, 26375, 10) == null && Recheck(firstHud, 26475, 10)?.MapId == "Teyvat",
+                    "临近原定搜索时才重试失败，下一次搜索仍至少间隔100毫秒");
+
+                reset.Invoke(null, [guide]);
+                reset.Invoke(null, [game]);
+                // 经过实际的多地图工作线程入口，验证相对样本不会绕过楼层和来源检查。
+                Set(guide, "LiveCapture", true);
+                var overlapProperty = locateScene.ReturnType.GetProperty("Overlap")!;
+                var terrain = MinimapOverlap.Read(firstHud, new(0, 0, firstHud.Width, firstHud.Height))!;
+                (string State, MinimapOverlap? View) LiveSample(MapAtlasSet set, Cv.Mat frame, long clock, bool paired = false)
+                {
+                    var result = locateScene.Invoke(null, [guide, Get<int>(guide, "Revision"), frame, set,
+                        false, false, false, clock, paired ? terrain : null, freshAge])!;
+                    return ((string)sceneState.GetValue(result)!, (MinimapOverlap?)overlapProperty.GetValue(result));
+                }
+                var start = Environment.TickCount64;
+                var missing = LiveSample(shared, firstHud, start);
+                var nextView = LiveSample(shared, shiftedHud, start + 80);
+                Check(missing is ("map_not_matched", not null) && nextView is ("map_search_throttled", not null)
+                    && missing.View.ProjectTo(nextView.View) is { } point
+                    && point.X < nextView.View.View.Position.X - 4 && Get<long?>(guide, "WorkerLocationTime") == null,
+                    "未收录地形和节流帧分别提取新地形，能复原相对移动且不写绝对历史");
+                Check(LiveSample(shared, blank, start + 90).View == null
+                    && Get<object?>(guide, "WorkerOverlap") == null,
+                    "节流中遇到载入画面，立即丢弃相对投影的裁切");
+                reset.Invoke(null, [guide]);
+                var follow = start + 1200;
+                Check(LiveSample(shared, firstHud, follow) is ("map_not_matched", not null)
+                    && LiveSample(shared, shiftedHud, follow + 320, true) is ("map_overlap_tracked", not null)
+                    && LiveSample(shared, firstHud, follow + 880, true) is ("map_overlap_tracked", not null)
+                    && Get<long?>(guide, "LastMapSearch") == follow && Get<long?>(guide, "WorkerLocationTime") == null
+                    && LiveSample(shared, shiftedHud, follow + 900, true) is ("map_not_matched", not null)
+                    && Get<long?>(guide, "LastMapSearch") == follow + 900,
+                    "两路对齐后短时复查本帧地形，900毫秒到期强制重查底图，未写绝对位置");
+                Check(LiveSample(shared, undergroundHud, follow + 1250, true) == ("map_confirmation_pending", null)
+                    && Get<object?>(guide, "WorkerOverlap") == null
+                    && LiveSample(shared, undergroundHud, follow + 1350, true) == ("map_confirmed", null),
+                    "相对跟随中传送到有底图的楼层，当帧退出相对模式，两次独立匹配后才恢复绝对位置");
+                reset.Invoke(null, [guide]);
+                Check(LiveSample(shared, firstHud, follow + 1600).View != null
+                    && LiveSample(shared, blank, follow + 1680, true).View == null
+                    && Get<object?>(guide, "WorkerOverlap") == null,
+                    "相对跟随期间黑屏不沿用上一张截图");
+                reset.Invoke(null, [guide]);
+                Check(LiveSample(shared, firstHud, follow + 1800).View != null
+                    && LiveSample(shared, shiftedHud, follow + 2120) is ("map_not_matched", not null),
+                    "只有一侧失去底图时不能推迟正常全图搜索");
+                reset.Invoke(null, [guide]);
+                Check(LiveSample(shared, shiftedHud, follow + 2200, true) is ("map_not_matched", not null),
+                    "画面来源改变即使地形相同也要先重搜底图");
+                reset.Invoke(null, [guide]);
+                var slow = locateScene.Invoke(null, [guide, Get<int>(guide, "Revision"), firstHud, shared,
+                    false, false, false, follow + 2500, null, freshAge])!;
+                Check(overlapProperty.GetValue(slow) != null
+                    && overlapProperty.GetValue(delivery.Invoke(null, [guide, slow, 510L, 500])) == null
+                    && LiveSample(shared, shiftedHud, follow + 3020) is ("map_overlap_tracked", not null)
+                    && LiveSample(shared, firstHud, follow + 3110) is ("map_overlap_tracked", not null)
+                    && LiveSample(shared, firstHud, follow + 3310) is ("map_not_matched", not null),
+                    "过期的相对样本不显示，慢搜索完成后只用300毫秒复查新画面，未配对时继续正常搜索");
+                reset.Invoke(null, [guide]);
+                var slowStamp = follow + 3500;
+                var stale = locateScene.Invoke(null, [guide, Get<int>(guide, "Revision"), firstHud, shared,
+                    false, false, false, slowStamp, null, (Func<long>)(() => 1300L)])!;
+                bool Handoff(long stamp, long age) => (bool)hasPending.Invoke(null, [guide, stale, stamp, stamp + age])!;
+                Check(overlapProperty.GetValue(stale) == null && Handoff(slowStamp, 1300)
+                    && !Handoff(slowStamp + 1, 1300) && !Handoff(slowStamp, 1800)
+                    && LiveSample(shared, shiftedHud, slowStamp + 1300) is ("map_overlap_tracked", not null)
+                    && LiveSample(shared, firstHud, slowStamp + 1800, true) is ("map_not_matched", not null)
+                    && Get<long?>(guide, "WorkerLocationTime") == null,
+                    "完整慢搜索只给新图留下短时地形，原图不显示，换帧不续期，达到1.8秒重查底图");
+                reset.Invoke(null, [guide]);
+                start = Math.Max(follow + 3400, Environment.TickCount64);
+                var waitingForLayer = LiveSample(shared, undergroundHud, start + 300);
+                var coolingDown = LiveSample(shared, firstHud, start + 380);
+                var absoluteLayer = LiveSample(shared, undergroundHud, start + 400);
+                var justLost = LiveSample(shared, firstHud, start + 800);
+                Check(waitingForLayer == ("map_confirmation_pending", null) && coolingDown.View == null
+                    && absoluteLayer == ("map_confirmed", null) && justLost.View == null,
+                    $"待确认、已确认或刚刚丢失绝对位置时都不给相对样本（{waitingForLayer.State}、{coolingDown.State}、{absoluteLayer.State}、{justLost.State}）");
+                reset.Invoke(null, [guide]);
+                using var duplicate = new MapAtlasSet(sceneDirectory, [maps[1], maps[1] with { Id = lowerId }]);
+                Check(LiveSample(duplicate, undergroundHud, start + 900) == ("map_search_ambiguous", null)
+                    && LiveSample(duplicate, undergroundHud, start + 980).View == null,
+                    "相同楼层纹理产生冲突后，当前帧和节流帧都不能相对投影");
+                reset.Invoke(null, [guide]);
+                Set(guide, "LiveCapture", false);
+                var overlapType = windowType.GetNestedType("OverlapFrame", BindingFlags.NonPublic)!;
+                var confirmRelative = windowType.GetMethod("ConfirmOverlap", methods)!;
+                var overlapAllowed = windowType.GetMethod("CanUseOverlap", methods)!;
+                object Frame(object lane, long stamp) => Activator.CreateInstance(overlapType,
+                    [terrain, Get<int>(lane, "Revision"), stamp, 12d, System.Drawing.Rectangle.Empty])!;
+                object? Overlap(object? previous, long g, long p, double? dx = 0) =>
+                    confirmRelative.Invoke(null, [previous, Frame(guide, g), Frame(game, p),
+                        dx is { } step ? new MapPoint(terrain.View.Position.X + step, terrain.View.Position.Y) : null]);
+                static bool Confirmed(object? fix) => fix?.GetType().GetProperty("Confirmed")?.GetValue(fix) is true;
+                var waiting = Overlap(null, 100, 100);
+                var oneSide = Overlap(waiting, 100, 180);
+                var ready = Overlap(oneSide, 200, 180);
+                Check(!Confirmed(waiting) && !Confirmed(oneSide) && Confirmed(ready),
+                    "相对投影要求两侧各自取得第二张画面，单侧重复采集不能确认");
+                Check(Overlap(ready, 300, 300, null) == null && !Confirmed(Overlap(ready, 300, 300, 35))
+                    && !Confirmed(Overlap(ready, 900, 901)),
+                    "地形分离、相对位置跳变或旧帧超时都不能沿用上次相对投影");
+                bool CanOverlap(long now, double time) =>
+                    (bool)overlapAllowed.Invoke(null, [guide, game, now, time, 1d])!;
+                Set(guide, "Overlap", Frame(guide, 1000));
+                Set(game, "Overlap", Frame(game, 1200));
+                Check(CanOverlap(1600, 12) && !CanOverlap(1701, 12) && !CanOverlap(1600, 14),
+                    "相对位置也检查游戏图龄与攻略视频时间");
+                Set(guide, "Position", location);
+                Check(!CanOverlap(1600, 12), "已有可用底图坐标时不能用相对位置绕过楼层检查");
+                reset.Invoke(null, [guide]);
+                Check(!CanOverlap(1600, 12) && !Confirmed(Overlap(ready, 300, 300)),
+                    "切换来源清除相对位置和跨画面确认");
+                reset.Invoke(null, [game]);
 
                 var retryFullFrame = windowType.GetMethod("ResetMapSearchIfStalled", methods)!;
                 bool ResetIfStalled(object lane, long timestamp, bool pending, bool automaticCrop) =>

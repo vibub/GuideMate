@@ -1,0 +1,1494 @@
+{
+  "version": 3,
+  "atlas": "BetterGI 1.0.28",
+  "ffmpeg": "ffmpeg version 2026-04-19-git-de18feb0f0-full_build-www.gyan.dev",
+  "package": {
+    "version": "1.0.28",
+    "maps": 284,
+    "bytes": 208050802,
+    "sha512": "hGXESnGNaRY7W02M4Q6a/iuTTB6DgDEPyfMcRcRe0opC/dGI+bAL1G0JRxI7PhR5hdXcJzlqprT1ILSN416SbA=="
+  },
+  "clips": [
+    {
+      "id": "sumeru",
+      "bvid": "BV1P24y1A7J4",
+      "part": 2,
+      "region": "须弥",
+      "width": 1280,
+      "height": 720,
+      "sha256": "02f997bebaca1a723a86304571130caf538cca6a5d67fb45127ba08c13233f49",
+      "author": "你的影月月",
+      "uploaderId": 431073645,
+      "title": "铁穆山(1) 共6个(1-6)成就数6 神瞳1-2",
+      "cid": 1175449324,
+      "split": "validation",
+      "frames": [
+        {
+          "ms": 23859,
+          "pngSha256": "93c42e80f2508def3a7db03da30e6a0c57b06d2cafa2095d2d47ba4446a8674e",
+          "expected": "Teyvat",
+          "world": [
+            21477.34,
+            25407.54
+          ],
+          "referenceScale": 1.6661,
+          "positionScales": 3,
+          "referenceInliers": 23
+        },
+        {
+          "ms": 52239,
+          "pngSha256": "8e727f36b94781d692d1ed661f336ee2d0c7e912ac27c466cf877a3dd3a3a3cb",
+          "expected": "Teyvat",
+          "world": [
+            21173.15,
+            25467.4
+          ],
+          "referenceScale": 1.6671,
+          "positionScales": 3,
+          "referenceInliers": 20
+        },
+        {
+          "ms": 80620,
+          "pngSha256": "e6754d06b7efef3777dd22a4e6b2bc4086d8054e8652d1294ccaab16803be914"
+        },
+        {
+          "ms": 109000,
+          "pngSha256": "d82ed4f2f77268ccbc125958694153470d0bd7499ffb1da123caeabd16bd4790"
+        },
+        {
+          "ms": 137380,
+          "pngSha256": "0f9b9c362744c4fd50677d0d369b64282588126c392c9d8130fad7d90b48663f"
+        },
+        {
+          "ms": 165761,
+          "pngSha256": "0835a7355b65c9bdfd8373ad201ae93d93d9904e08b7542c9244229db4019b2c"
+        },
+        {
+          "ms": 194141,
+          "pngSha256": "36480197613d5c33b7e3b0a060a095e6f72b58567c6569493705c9eb3a710a93",
+          "expected": "Teyvat",
+          "world": [
+            20459.36,
+            24889.47
+          ],
+          "referenceScale": 1.6662,
+          "positionScales": 3,
+          "referenceInliers": 37
+        },
+        {
+          "ms": 222522,
+          "pngSha256": "7c0161af1f45f1e1d793a6b4e8f9b3cce19091db1e6bc638d16f12dc4c149a0e",
+          "expected": "Teyvat",
+          "world": [
+            20585.66,
+            24792.14
+          ],
+          "referenceScale": 1.6665,
+          "positionScales": 3,
+          "referenceInliers": 32
+        },
+        {
+          "ms": 250902,
+          "pngSha256": "ebbbbfb35ff041a98c86b653204275b2f108dfbe02b6073192b9a5a575e15b72",
+          "expected": "Teyvat",
+          "world": [
+            20644.21,
+            24718.34
+          ],
+          "referenceScale": 1.6663,
+          "positionScales": 4,
+          "referenceInliers": 48
+        },
+        {
+          "ms": 279282,
+          "pngSha256": "d82dbbfc780cb6c26732ea497c25aa48242a7de2685aa7b9298fe8226aff59a9",
+          "expected": "Teyvat",
+          "world": [
+            20694.64,
+            24737.51
+          ],
+          "referenceScale": 1.6659,
+          "positionScales": 3,
+          "referenceInliers": 38
+        }
+      ]
+    },
+    {
+      "id": "nod",
+      "bvid": "BV1CMHQzsEJV",
+      "part": 12,
+      "region": "沐光之台",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "a815c260b3d7f803ce138b58cb9bb10deb1174b3e795449740502d9936086240",
+      "author": "你的影月月",
+      "uploaderId": 431073645,
+      "title": "沐光之台(2) 共8个(101-108)成就数107 神瞳41-48",
+      "cid": 32297193269,
+      "split": "validation",
+      "frames": [
+        {
+          "ms": 83627,
+          "pngSha256": "5a237e0843d9252a4e56ad2db8b4e444581aed986d5813426bb82189a71e31a4",
+          "expected": "Teyvat",
+          "world": [
+            11061.48,
+            20346.81
+          ],
+          "referenceScale": 1.667,
+          "positionScales": 4,
+          "referenceInliers": 67
+        },
+        {
+          "ms": 127793,
+          "pngSha256": "39497b2a540208bc773414d9144b66470aa8cb6acb6477664bf93f4d386b3d53",
+          "expected": "Teyvat",
+          "world": [
+            10943.69,
+            20433.77
+          ],
+          "referenceScale": 1.6675,
+          "positionScales": 4,
+          "referenceInliers": 43
+        },
+        {
+          "ms": 171959,
+          "pngSha256": "4ccb4bf645f4de1e0bda59eb95389b3d99fbf242cfeb1ec54142cbb5ea89b2d6",
+          "expected": "Teyvat",
+          "world": [
+            10968.39,
+            20581.46
+          ],
+          "referenceScale": 1.6664,
+          "positionScales": 4,
+          "referenceInliers": 51
+        },
+        {
+          "ms": 216125,
+          "pngSha256": "63324f6800cae06822e0aee405639c3eda7c15f0e6d0bf5aded69364635a190e",
+          "expected": "Teyvat/LayeredMap_3701601",
+          "world": [
+            443.46,
+            562.81
+          ],
+          "referenceScale": 0.8338,
+          "positionScales": 4,
+          "referenceInliers": 89
+        },
+        {
+          "ms": 260291,
+          "pngSha256": "c507b8238ea4e84090c6e124480a2bb8cfcbf1710c36ea3d5a4a6f011deec886",
+          "expected": "Teyvat",
+          "world": [
+            10964.42,
+            21225.34
+          ],
+          "referenceScale": 1.666,
+          "positionScales": 4,
+          "referenceInliers": 68
+        },
+        {
+          "ms": 304457,
+          "pngSha256": "262b8aa993452cc26729208977593438546577861ae8dd2533bbd7d5bdb04b24",
+          "expected": "Teyvat",
+          "world": [
+            11111.71,
+            21256.44
+          ],
+          "referenceScale": 1.667,
+          "positionScales": 3,
+          "referenceInliers": 23
+        },
+        {
+          "ms": 348623,
+          "pngSha256": "9f4fd12b13845478527042bc418e62c01d241c87cedb8f1e5f48b0c8dd1a0516",
+          "expected": "Teyvat",
+          "world": [
+            11086.02,
+            20857.33
+          ],
+          "referenceScale": 1.6673,
+          "positionScales": 4,
+          "referenceInliers": 114
+        },
+        {
+          "ms": 392789,
+          "pngSha256": "ab11a124b8abe277edda6b723a50b7e42b876e291c2e0a572456f6c59d8bbac0",
+          "expected": "Teyvat",
+          "world": [
+            10791.04,
+            20940.72
+          ],
+          "referenceScale": 1.6664,
+          "positionScales": 4,
+          "referenceInliers": 55
+        },
+        {
+          "ms": 436955,
+          "pngSha256": "e397c7fc46e30b9c8304defa64dae1f8271a1c3f638679402253cd916fe0fda8",
+          "expected": "Teyvat",
+          "world": [
+            10839.89,
+            20970.96
+          ],
+          "referenceScale": 1.6662,
+          "positionScales": 4,
+          "referenceInliers": 58
+        },
+        {
+          "ms": 481121,
+          "pngSha256": "ff844f1480bf39ef4435a84cf62d9a8270a4398e4b5f37d28cf65c6c9ae7c345",
+          "expected": "Teyvat",
+          "world": [
+            11367.9,
+            20982.54
+          ],
+          "referenceScale": 1.6667,
+          "positionScales": 4,
+          "referenceInliers": 144
+        }
+      ]
+    },
+    {
+      "id": "moon-pao",
+      "bvid": "BV1uMTY6aEZv",
+      "part": 6,
+      "region": "浮沤泊",
+      "width": 1280,
+      "height": 720,
+      "sha256": "ab29084623b6e007585c6fbf6965cdf106a0f2414357c884705464bfdcf5099f",
+      "author": "你的影月月",
+      "uploaderId": 431073645,
+      "title": "浮沤泊 共7个(41-47)成就数47 神瞳17-20",
+      "cid": 39557858517,
+      "split": "validation",
+      "frames": [
+        {
+          "ms": 88038,
+          "pngSha256": "e69ca33a656b62f61e24e49a6360a12dff3bdccade243d258437e3756f11cea2",
+          "expected": "MoonCanon",
+          "world": [
+            12857.01,
+            7083.94
+          ],
+          "referenceScale": 0.8319,
+          "positionScales": 2,
+          "referenceInliers": 24
+        },
+        {
+          "ms": 130927,
+          "pngSha256": "2f1ac9994eb4c8daf772796fbb2dc4562379c25d63f6600f144f51cc5449ceda",
+          "expected": "MoonCanon",
+          "world": [
+            12795.23,
+            7132.0
+          ],
+          "referenceScale": 0.834,
+          "positionScales": 3,
+          "referenceInliers": 19
+        },
+        {
+          "ms": 173817,
+          "pngSha256": "1f80bbee221b1acea302fbbb07864e94a3f1568e9a3fda1b5ab77a73ac4bb007",
+          "expected": "MoonCanon",
+          "world": [
+            12781.91,
+            7183.53
+          ],
+          "referenceScale": 0.8319,
+          "positionScales": 2,
+          "referenceInliers": 17
+        },
+        {
+          "ms": 216706,
+          "pngSha256": "c0c837617bd9e9d02f3c27ecbef7cc8ae9d88ec616dbf505e14cbc67cbea3e40",
+          "expected": ""
+        },
+        {
+          "ms": 259595,
+          "pngSha256": "f8dc5f7f98dc7379d33a10582d907d7bcee1f60501f7ded2d60b0668bc877c26",
+          "expected": "MoonCanon",
+          "world": [
+            12803.82,
+            7235.81
+          ],
+          "referenceScale": 0.8324,
+          "positionScales": 6,
+          "referenceInliers": 14
+        },
+        {
+          "ms": 302485,
+          "pngSha256": "605e0a696bcdd90594fc3db911ac206cab7cdc3491601f00e9a2deeed0188cc3",
+          "expected": "MoonCanon",
+          "world": [
+            12462.3,
+            6300.98
+          ],
+          "referenceScale": 0.8337,
+          "positionScales": 2,
+          "referenceInliers": 19
+        },
+        {
+          "ms": 345374,
+          "pngSha256": "1dcb67db757f57fb8e0156cabbde26f085459ab73819cfa0abb6ae1298329300"
+        },
+        {
+          "ms": 388263,
+          "pngSha256": "1a48c5a12a1c2b718d87a910c8017d485a0c060c211bc368ff74c4452160341c",
+          "expected": "MoonCanon",
+          "world": [
+            12398.1,
+            6311.81
+          ],
+          "referenceScale": 0.8336,
+          "positionScales": 6,
+          "referenceInliers": 16
+        },
+        {
+          "ms": 431152,
+          "pngSha256": "f1530860da8d58e2e4a7505e49d94862d59681ee5a4f526ba3af2cf95f815aef",
+          "expected": "MoonCanon",
+          "world": [
+            12348.0,
+            6321.89
+          ],
+          "referenceScale": 0.8332,
+          "positionScales": 3,
+          "referenceInliers": 26
+        },
+        {
+          "ms": 474042,
+          "pngSha256": "edd90d9080cacc0929e4c11edca865ee19445caeeb58be65b140b310853aabfe",
+          "expected": "MoonCanon",
+          "world": [
+            12333.45,
+            6323.69
+          ],
+          "referenceScale": 0.8332,
+          "positionScales": 3,
+          "referenceInliers": 19
+        }
+      ]
+    },
+    {
+      "id": "skyfire",
+      "bvid": "BV13zoeYeEuJ",
+      "part": 8,
+      "region": "天火之冠",
+      "width": 1280,
+      "height": 720,
+      "sha256": "8cd2edda02dfb4670db21843d23cfbc90bdcfb3a9ae2ec6bb21b265f1f24809b",
+      "author": "你的影月月",
+      "uploaderId": 431073645,
+      "title": "天火之冠 共4个(70-73)成就数73 神瞳25-27",
+      "cid": 29078784919,
+      "split": "validation",
+      "frames": [
+        {
+          "ms": 56369,
+          "pngSha256": "49e4189d18a613f98df8e982718dd09122f413ce3119ffcd5e796ab4c5c9438a",
+          "expected": "Teyvat/LayeredMap_3510401",
+          "world": [
+            492.84,
+            1066.97
+          ],
+          "referenceScale": 0.8336,
+          "positionScales": 3,
+          "referenceInliers": 25
+        },
+        {
+          "ms": 86265,
+          "pngSha256": "069fa74240aa650daf5a4cfa1e882da5fed6502f897558592c6cb8a1cd65f6d9"
+        },
+        {
+          "ms": 116161,
+          "pngSha256": "02d510cc776946a3fdb2881a39b3d7132ff04c8137ed808e2cf99f0ffe3297b6",
+          "expected": "Teyvat/LayeredMap_3510401",
+          "world": [
+            291.84,
+            610.46
+          ],
+          "referenceScale": 0.8327,
+          "positionScales": 4,
+          "referenceInliers": 26
+        },
+        {
+          "ms": 146057,
+          "pngSha256": "2ae38786d185dbf323f5666026cf0506e0067e7c70618a7b8fa7c7688f1c64f9",
+          "expected": "Teyvat/LayeredMap_3510401",
+          "world": [
+            185.67,
+            494.02
+          ],
+          "referenceScale": 0.8334,
+          "positionScales": 4,
+          "referenceInliers": 39
+        },
+        {
+          "ms": 175953,
+          "pngSha256": "60b694d298209735b0612d1ce8a6ca0a8cda6b3c5d155ddb09a56879d46b47c5",
+          "expected": ""
+        },
+        {
+          "ms": 205850,
+          "pngSha256": "7321126cb38f9368eafb0dd4f2cbc57bff379c06d453298465159ecd7b360c96",
+          "expected": "Teyvat/LayeredMap_3510401",
+          "world": [
+            686.9,
+            366.75
+          ],
+          "referenceScale": 0.8333,
+          "positionScales": 4,
+          "referenceInliers": 61
+        },
+        {
+          "ms": 235746,
+          "pngSha256": "d712832ab9fe3dfdc1642ec2b69a7773123977bae435be66e0340967d18179e3",
+          "expected": "Teyvat/LayeredMap_3510401",
+          "world": [
+            768.75,
+            413.98
+          ],
+          "referenceScale": 0.8324,
+          "positionScales": 4,
+          "referenceInliers": 29
+        },
+        {
+          "ms": 265642,
+          "pngSha256": "b2618154cab3828c724d258797a7258583b8d0c873ff76fec963194e28b95466",
+          "expected": "Teyvat",
+          "world": [
+            12600.55,
+            30338.67
+          ],
+          "referenceScale": 4.9992,
+          "positionScales": 4,
+          "referenceInliers": 32
+        },
+        {
+          "ms": 295538,
+          "pngSha256": "5175f36c836cf20840b102d6217e0ea31839a22270676cfc156d587a9d6f5504"
+        },
+        {
+          "ms": 325434,
+          "pngSha256": "5d66033e84a0299d87038992bd1fb0493932057a835708cfd74524aea36b6ce3"
+        }
+      ]
+    },
+    {
+      "id": "hold-font",
+      "bvid": "BV1Cm4y1n7VS",
+      "part": 4,
+      "region": "枫丹留出",
+      "width": 1280,
+      "height": 720,
+      "sha256": "9d4508eb255eddff7a067a53347cc82dbc8b8a183749a31b1fae7ea86ee744b8",
+      "author": "你的影月月",
+      "uploaderId": 431073645,
+      "title": "秋分山西侧(1) 共17个(16-32)成就数32 神瞳6-12 神秘的核心1【好东西坏品味1】",
+      "cid": 1236211987,
+      "split": "validation",
+      "frames": [
+        {
+          "ms": 109174,
+          "pngSha256": "c86d6ed32ff9cebab833765b0fdd28c923c4f6c996c6e64fb655ba1eeb5d9606",
+          "expected": "Teyvat",
+          "world": [
+            23719.88,
+            20143.49
+          ],
+          "referenceScale": 1.6673,
+          "positionScales": 4,
+          "referenceInliers": 41
+        },
+        {
+          "ms": 165413,
+          "pngSha256": "4c5a10d0396b48d0d4307e5fa6af3790f5a49b568864463b7d101568e9cb17f9",
+          "expected": "Teyvat",
+          "world": [
+            23822.28,
+            20210.07
+          ],
+          "referenceScale": 1.6647,
+          "positionScales": 6,
+          "referenceInliers": 22
+        },
+        {
+          "ms": 176422,
+          "pngSha256": "f60bc69edd92d1315b8700dbc3347cdb0bb3482e5a35b8505d90bd32c2ad47b5"
+        },
+        {
+          "ms": 188389,
+          "pngSha256": "cdcf675da7a95b3ad9ed55a7a0b0e02896628efa3dca0fe6beb1b3754c39eade",
+          "expected": "Teyvat/LayeredMap_3340101",
+          "world": [
+            962.35,
+            3013.18
+          ],
+          "referenceScale": 0.8335,
+          "positionScales": 4,
+          "referenceInliers": 19
+        },
+        {
+          "ms": 213721,
+          "pngSha256": "55c7a51cdaa026298332ccf022a8245b109b6fd6f0af7f0f2888da577b4c3cf2",
+          "expected": "Teyvat",
+          "world": [
+            23970.98,
+            20253.13
+          ],
+          "referenceScale": 1.6675,
+          "positionScales": 5,
+          "referenceInliers": 17
+        },
+        {
+          "ms": 353973,
+          "pngSha256": "dd2e74d449cd77d505dc168802112882a5152d05d20bc4c22ecbf2f682d85323",
+          "expected": "Teyvat",
+          "world": [
+            23830.44,
+            19871.12
+          ],
+          "referenceScale": 1.6683,
+          "positionScales": 4,
+          "referenceInliers": 27
+        },
+        {
+          "ms": 384072,
+          "pngSha256": "6f38c2cc0c308b8adc295036f72f4bc067a86e60abc5a04cb12c2760b0478d28",
+          "expected": ""
+        },
+        {
+          "ms": 399831,
+          "pngSha256": "32a0f7fb4ac2fc90114965a35bcd7aadb7bf36d56680764cb93cd7468e2e3342"
+        },
+        {
+          "ms": 413188,
+          "pngSha256": "a34ad5a7e37e5f5a90479d2ae8048c70ff54e181210cfad691aefa2fe2f569d5",
+          "expected": ""
+        },
+        {
+          "ms": 441390,
+          "pngSha256": "eacf1a01f02d1e422a3c05edf0babc56355f976b37d43b54fe83ccc85276153d",
+          "expected": "Teyvat",
+          "world": [
+            24070.5,
+            20028.01
+          ],
+          "referenceScale": 1.666,
+          "positionScales": 3,
+          "referenceInliers": 18
+        }
+      ]
+    },
+    {
+      "id": "hold-palace",
+      "bvid": "BV16Z421n7F4",
+      "part": 4,
+      "region": "切萨勒姆宫（独立分集）",
+      "width": 1280,
+      "height": 720,
+      "author": "你的影月月",
+      "uploaderId": 431073645,
+      "cid": 29139601304,
+      "title": "切萨勒姆宫 共6个(226-231)",
+      "sha256": "7283e81c8e98efc00f3966aa6b0afa38c006d054b5f02b852ed6b0a86515ade7",
+      "split": "validation",
+      "frames": [
+        {
+          "ms": 14095,
+          "pngSha256": "329b1363eac17e98c039259c6685527b8a971d5bdf60f4c7b3f58870c346bf82",
+          "expected": ""
+        },
+        {
+          "ms": 29801,
+          "pngSha256": "e008fd7f84f024dc20378cb689f7b40218332e81a6ec244d41e3f1b9c4e2a873",
+          "expected": "SeaOfBygoneEras",
+          "world": [
+            1582.72,
+            1641.01
+          ],
+          "referenceScale": 0.8335,
+          "positionScales": 4,
+          "referenceInliers": 148
+        },
+        {
+          "ms": 45506,
+          "pngSha256": "56fffecbbda12db684740f55b23960c767b64842176ac99de347e099f31b9296",
+          "expected": "SeaOfBygoneEras/-1",
+          "world": [
+            1583.14,
+            1744.91
+          ],
+          "referenceScale": 0.4169,
+          "positionScales": 4,
+          "referenceInliers": 24
+        },
+        {
+          "ms": 61212,
+          "pngSha256": "2835cfd62dbc54e68c5470c11e5b5a9f7cfd80f5ee6343380e3c5cc049c2669d",
+          "expected": ""
+        },
+        {
+          "ms": 76917,
+          "pngSha256": "8e180f17b8f4fb069aaa452bdb32ffa323018652d0f06d02760098769b02f410",
+          "expected": "SeaOfBygoneEras",
+          "world": [
+            1565.61,
+            1629.88
+          ],
+          "referenceScale": 0.8335,
+          "positionScales": 4,
+          "referenceInliers": 151
+        },
+        {
+          "ms": 92623,
+          "pngSha256": "a2eb1237762e7f214a6d78ee32e8841489e14ff90d7aa99420a2ea24c03e4cba",
+          "expected": "SeaOfBygoneEras",
+          "world": [
+            1506.76,
+            1616.2
+          ],
+          "referenceScale": 0.8334,
+          "positionScales": 4,
+          "referenceInliers": 127
+        },
+        {
+          "ms": 108329,
+          "pngSha256": "b37e5c61c9f96af4bd228e72f966fc4b90e91d0fc3a42d9d127b273e9cb27a0d",
+          "expected": "SeaOfBygoneEras",
+          "world": [
+            1468.57,
+            1662.38
+          ],
+          "referenceScale": 0.8335,
+          "positionScales": 4,
+          "referenceInliers": 91
+        },
+        {
+          "ms": 124034,
+          "pngSha256": "e14af7643a34510064b7410025559421416973de5da4bcd677c610b42bf76c30",
+          "expected": "SeaOfBygoneEras/-1",
+          "world": [
+            1410.32,
+            1739.41
+          ],
+          "referenceScale": 0.4168,
+          "positionScales": 4,
+          "referenceInliers": 33
+        },
+        {
+          "ms": 139740,
+          "pngSha256": "e5f06a15c5bf3bc450ab97cde005f9ecd9e1b866f8e31d1128fa4cb41898dc52",
+          "expected": "SeaOfBygoneEras/-1",
+          "world": [
+            1416.83,
+            1748.61
+          ],
+          "referenceScale": 0.4165,
+          "positionScales": 4,
+          "referenceInliers": 43
+        },
+        {
+          "ms": 155445,
+          "pngSha256": "6b8978f9ea7a832bd126b24bbba8d0696e28f09f8db074319d43163e698684e7",
+          "expected": "SeaOfBygoneEras/-1",
+          "world": [
+            1461.64,
+            1792.1
+          ],
+          "referenceScale": 0.4178,
+          "positionScales": 4,
+          "referenceInliers": 33
+        }
+      ]
+    },
+    {
+      "id": "hold-platform",
+      "bvid": "BV13zoeYeEuJ",
+      "part": 19,
+      "region": "拟星的台座（独立分集）",
+      "width": 1280,
+      "height": 720,
+      "author": "你的影月月",
+      "uploaderId": 431073645,
+      "cid": 29084616479,
+      "title": "拟星的台座(1) 共10个(195-204)成就数201 神瞳56-59",
+      "sha256": "f95400cfba14566b7aea1879db4ddd8c7de4aef7e933dfbd9ae31072728edb29",
+      "split": "validation",
+      "frames": [
+        {
+          "ms": 52683,
+          "pngSha256": "e405f4cf3322eae2a755032a5187a8b844c01cbb8fc68fa24fc37be14c21d11e",
+          "expected": "AncientSacredMountain/-1",
+          "world": [
+            2341.68,
+            1512.25
+          ],
+          "referenceScale": 0.4157,
+          "positionScales": 4,
+          "referenceInliers": 39
+        },
+        {
+          "ms": 107143,
+          "pngSha256": "9ba84e30c039405fe1118c995325febb3076c019d5c73c9b73251d7a629edd62",
+          "expected": "AncientSacredMountain/-1",
+          "world": [
+            2344.93,
+            1507.26
+          ],
+          "referenceScale": 0.4157,
+          "positionScales": 4,
+          "referenceInliers": 37
+        },
+        {
+          "ms": 161602,
+          "pngSha256": "e2f2c1affe58d41338d772687b42eb1e3e9e4d8ccc5fbfbb447ecc6a2410c8a2",
+          "expected": "AncientSacredMountain/-1",
+          "world": [
+            2372.27,
+            1419.4
+          ],
+          "referenceScale": 0.4163,
+          "positionScales": 4,
+          "referenceInliers": 46
+        },
+        {
+          "ms": 216062,
+          "pngSha256": "857ccf14a5cdc92ddbee572329881dc7fff4b1ce26aaa8994da1d69c1619375d",
+          "expected": "AncientSacredMountain/-1",
+          "world": [
+            2465.59,
+            1486.76
+          ],
+          "referenceScale": 0.4164,
+          "positionScales": 4,
+          "referenceInliers": 62
+        },
+        {
+          "ms": 270521,
+          "pngSha256": "fec3acffbe16936d2084d1e680667a35f2acaa88461047da58b2feb3cfe0a53f",
+          "expected": "AncientSacredMountain/-1",
+          "world": [
+            2553.86,
+            1580.87
+          ],
+          "referenceScale": 0.4162,
+          "positionScales": 4,
+          "referenceInliers": 37
+        },
+        {
+          "ms": 324981,
+          "pngSha256": "bf391a723c14ea9288ecb351060b2458036294a7c7f1a09555fca9b83e7a826d",
+          "expected": "AncientSacredMountain/-1",
+          "world": [
+            2573.66,
+            1551.33
+          ],
+          "referenceScale": 0.4173,
+          "positionScales": 4,
+          "referenceInliers": 38
+        },
+        {
+          "ms": 379440,
+          "pngSha256": "0373a3271682e9030d054b578afddd37264c058c3ab5d0880105405fbc7cd6bc",
+          "expected": "AncientSacredMountain/-1",
+          "world": [
+            2587.01,
+            1496.62
+          ],
+          "referenceScale": 0.4163,
+          "positionScales": 4,
+          "referenceInliers": 43
+        },
+        {
+          "ms": 433900,
+          "pngSha256": "02969acdd41d5aa1f871c9a316469d50eefe27d492ba6411f02ead210737cbc1",
+          "expected": "AncientSacredMountain/-1",
+          "world": [
+            2629.4,
+            1487.25
+          ],
+          "referenceScale": 0.4173,
+          "positionScales": 4,
+          "referenceInliers": 42
+        },
+        {
+          "ms": 488359,
+          "pngSha256": "6968a9f416c07f9bc23634bed33f1846d441290aa6acb6d747955cf3a1e2b77f",
+          "expected": "AncientSacredMountain/-1",
+          "world": [
+            2640.36,
+            1530.09
+          ],
+          "referenceScale": 0.4166,
+          "positionScales": 4,
+          "referenceInliers": 35
+        },
+        {
+          "ms": 542819,
+          "pngSha256": "58b96ef3bab37a3ff784ad20d1155ea2186e68aefe17844cf4c937e97d2c8fcd",
+          "expected": ""
+        }
+      ]
+    },
+    {
+      "id": "lava",
+      "bvid": "BV14Z421L7DN",
+      "part": 28,
+      "region": "溶水域地下",
+      "title": "溶水域地下 共12个(290-301)成就数299 神瞳85-90",
+      "cid": 28438236929,
+      "uploaderId": 431073645,
+      "uploader": "你的影月月",
+      "sha256": "83be88a1713a8fa9aa873848e994c18a4345dfa6f83a31423b6ba687b195ee24",
+      "width": 1280,
+      "height": 720,
+      "split": "validation",
+      "frames": [
+        {
+          "ms": 35016,
+          "pngSha256": "694d0184c675651c37e81e1d84e238badc027b5affd1cb394fd7a3d56bdb5c7e",
+          "expected": "Teyvat",
+          "world": [
+            15623.98,
+            29825.88
+          ],
+          "referenceScale": 1.6668,
+          "positionScales": 4,
+          "referenceInliers": 75
+        },
+        {
+          "ms": 90320,
+          "pngSha256": "b859895195ab3d5d3d90cd75b5129cffec6958f3683ac47acfc8c60020139310",
+          "expected": "Teyvat/LayeredMap_3430601",
+          "world": [
+            192.43,
+            327.84
+          ],
+          "referenceScale": 0.8334,
+          "positionScales": 4,
+          "referenceInliers": 66
+        },
+        {
+          "ms": 145624,
+          "pngSha256": "d14eda8fb462154ae32d2b21b72f6610926d1f6d946045ec51ea58f708afd66e",
+          "expected": "Teyvat/LayeredMap_3430601",
+          "world": [
+            339.14,
+            418.09
+          ],
+          "referenceScale": 0.8343,
+          "positionScales": 4,
+          "referenceInliers": 47
+        },
+        {
+          "ms": 200927,
+          "pngSha256": "50ca269c2a60f6b194b0827dd358a63cb50a46f13f8559a708b0b5e07e462029",
+          "expected": "Teyvat/LayeredMap_3430602",
+          "world": [
+            635.64,
+            284.11
+          ],
+          "referenceScale": 0.8325,
+          "positionScales": 4,
+          "referenceInliers": 42
+        },
+        {
+          "ms": 256231,
+          "pngSha256": "4deb5336477b571b02c115b8fdf039af4866e82a75b13c53f05b59a31889b391",
+          "expected": "Teyvat/LayeredMap_3430602",
+          "world": [
+            476.58,
+            310.56
+          ],
+          "referenceScale": 0.8331,
+          "positionScales": 4,
+          "referenceInliers": 75
+        },
+        {
+          "ms": 311534,
+          "pngSha256": "26b5e9d8b3c7f2f95db7eaf1376f9fafaf05993cdd859b73bec0eda49f5af465",
+          "expected": "Teyvat/LayeredMap_3430602",
+          "world": [
+            365.81,
+            550.41
+          ],
+          "referenceScale": 0.8353,
+          "positionScales": 4,
+          "referenceInliers": 30
+        },
+        {
+          "ms": 366838,
+          "pngSha256": "73783229541af1f5300c15cdaba099fb6dba81bce5ae682f08f4fa28082806db",
+          "expected": "Teyvat/LayeredMap_3430602",
+          "world": [
+            549.95,
+            475.84
+          ],
+          "referenceScale": 0.8316,
+          "positionScales": 4,
+          "referenceInliers": 47
+        },
+        {
+          "ms": 422142,
+          "pngSha256": "e73bc86d7d43162bf58be32d5b2c4890fce75546444db19b2dc257cb9f825b05",
+          "expected": "Teyvat/LayeredMap_3430602",
+          "world": [
+            453.44,
+            450.81
+          ],
+          "referenceScale": 0.8334,
+          "positionScales": 4,
+          "referenceInliers": 82
+        },
+        {
+          "ms": 477445,
+          "pngSha256": "94da9a342d2ad5373da3a669241d1f5f65be3c59d18afb50a38c48c021b7ae62",
+          "expected": "Teyvat/LayeredMap_3430602",
+          "world": [
+            466.44,
+            425.02
+          ],
+          "referenceScale": 0.8332,
+          "positionScales": 4,
+          "referenceInliers": 58
+        },
+        {
+          "ms": 532749,
+          "pngSha256": "b5f01210c705ac25d46e48a50ff220f978a5213ff6ff313ba60e3f9d0d512462",
+          "expected": "Teyvat/LayeredMap_3430602",
+          "world": [
+            328.57,
+            409.25
+          ],
+          "referenceScale": 0.8332,
+          "positionScales": 4,
+          "referenceInliers": 110
+        }
+      ]
+    },
+    {
+      "id": "station",
+      "bvid": "BV1BMgj6MEz4",
+      "part": 22,
+      "region": "列车总站",
+      "title": "列车总站 共1个(280)成就数279 神瞳104-106【如迷宫囚禁她的奴仆】【为她所颂轻柔之歌】",
+      "cid": 40908818292,
+      "uploaderId": 431073645,
+      "uploader": "你的影月月",
+      "sha256": "e391264861875fc6d1e76e0683abc6b51cedc284538fdeff2c3c17da6b059c51",
+      "width": 1280,
+      "height": 720,
+      "split": "validation",
+      "frames": [
+        {
+          "ms": 28011,
+          "pngSha256": "a41b0d95f8d40c9779a14f8ccf1b2c02b9c6d852d257d0f2d5a5fc26e2bba8ec",
+          "expected": "Teyvat",
+          "world": [
+            18784.75,
+            6134.5
+          ],
+          "referenceScale": 1.6663,
+          "positionScales": 4,
+          "referenceInliers": 206
+        },
+        {
+          "ms": 58747,
+          "pngSha256": "2b17fae04e53ffecb3bf451feef6f9bc70946fdc2ac7aacfcc88de9fe0d05549",
+          "expected": ""
+        },
+        {
+          "ms": 89484,
+          "pngSha256": "1bed8567b02e3e20d563a0e88725460382f5a1d2985cd3ba16a203c99ba93b07",
+          "expected": "Teyvat/LayeredMap_14_-1",
+          "world": [
+            223.35,
+            329.81
+          ],
+          "referenceScale": 0.8326,
+          "positionScales": 4,
+          "referenceInliers": 62
+        },
+        {
+          "ms": 120220,
+          "pngSha256": "394865d106c1ae3b10b5b9d3bc06b1db7708efbd1226ec5f7b6e791debd0f066",
+          "expected": "Teyvat",
+          "world": [
+            18833.55,
+            5398.89
+          ],
+          "referenceScale": 0.5554,
+          "positionScales": 4,
+          "referenceInliers": 114
+        },
+        {
+          "ms": 150956,
+          "pngSha256": "d76534bf102a836009571d15cc2b0969077ef0f7c088c74831700ec03b3113eb",
+          "expected": "Teyvat",
+          "world": [
+            18418.11,
+            5413.43
+          ],
+          "referenceScale": 1.6665,
+          "positionScales": 4,
+          "referenceInliers": 128
+        },
+        {
+          "ms": 181692,
+          "pngSha256": "717322adeee9d9bb605821ab5ebae0952bb960eaf04ee65242bd77738606f558",
+          "expected": "Teyvat",
+          "world": [
+            18221.4,
+            5496.08
+          ],
+          "referenceScale": 1.6663,
+          "positionScales": 4,
+          "referenceInliers": 117
+        },
+        {
+          "ms": 212428,
+          "pngSha256": "569ba3220f3704462b603e9188d92bdf39a86b154b2f88092bd8a4398de4dd87",
+          "expected": "Teyvat",
+          "world": [
+            18478.07,
+            5397.06
+          ],
+          "referenceScale": 1.6664,
+          "positionScales": 4,
+          "referenceInliers": 116
+        },
+        {
+          "ms": 243164,
+          "pngSha256": "f8c399fb4e91d73026e381d611b230818ccd7bfd5254f046addd6b37daedbd31",
+          "expected": "Teyvat",
+          "world": [
+            18564.08,
+            5424.11
+          ],
+          "referenceScale": 1.6672,
+          "positionScales": 4,
+          "referenceInliers": 213
+        },
+        {
+          "ms": 273900,
+          "pngSha256": "de6ac99fc2347663f25f24c68d28977430e705facbeed5f195074707a957b92a",
+          "expected": "Teyvat",
+          "world": [
+            18697.24,
+            5112.49
+          ],
+          "referenceScale": 1.666,
+          "positionScales": 4,
+          "referenceInliers": 172
+        },
+        {
+          "ms": 304636,
+          "pngSha256": "c320666078098bc410d6fed9a81598b59a630b30eea37955bace2484c8ca1591",
+          "expected": "Teyvat",
+          "world": [
+            18593.34,
+            4989.78
+          ],
+          "referenceScale": 1.6684,
+          "positionScales": 4,
+          "referenceInliers": 79
+        }
+      ]
+    },
+    {
+      "id": "poisson",
+      "bvid": "BV1Cm4y1n7VS",
+      "part": 6,
+      "region": "白淞镇",
+      "title": "白淞镇 共8个(41-48)成就数48 神瞳14-18",
+      "cid": 1236421538,
+      "uploaderId": 431073645,
+      "uploader": "你的影月月",
+      "sha256": "b19b8f9b77bb9800d63fc0a07801cc02fa825926ee7da9bf6c38d52dbfe2a568",
+      "width": 1280,
+      "height": 720,
+      "split": "validation",
+      "frames": [
+        {
+          "ms": 25711,
+          "pngSha256": "28fe67319fd35b9076c3ce5e5534b972aed2ae766f873056019ecc4d31b83624",
+          "expected": "Teyvat",
+          "world": [
+            24392.65,
+            19248.48
+          ],
+          "referenceScale": 1.6673,
+          "positionScales": 4,
+          "referenceInliers": 70
+        },
+        {
+          "ms": 66319,
+          "pngSha256": "d0a520d45661bb750cef0b844f8e3ff54c384d0d3e3b6e19d46d95660619db76",
+          "expected": "Teyvat",
+          "world": [
+            24519.66,
+            18960.32
+          ],
+          "referenceScale": 1.669,
+          "positionScales": 4,
+          "referenceInliers": 32
+        },
+        {
+          "ms": 106928,
+          "pngSha256": "d77a66668174db36ee42f9f5022966f4d16efd0519056e0a6990ad47b0bd904e",
+          "expected": "Teyvat",
+          "world": [
+            24525.07,
+            18957.97
+          ],
+          "referenceScale": 1.6658,
+          "positionScales": 2,
+          "referenceInliers": 23
+        },
+        {
+          "ms": 147536,
+          "pngSha256": "fec0496137010d0cdcefde35fc2e9c3464e74367494958e83684667385d58292"
+        },
+        {
+          "ms": 188144,
+          "pngSha256": "7679b86229c21a50635a7328303dccfb462387cc587d06f6ad1986a2328fa63d",
+          "expected": "Teyvat",
+          "world": [
+            24382.93,
+            18880.76
+          ],
+          "referenceScale": 1.6654,
+          "positionScales": 4,
+          "referenceInliers": 24
+        },
+        {
+          "ms": 228753,
+          "pngSha256": "82b320b88b1126b2c8dc23fae019ba9d33a3eea3f2118253ef0e848640eeec54",
+          "expected": "Teyvat",
+          "world": [
+            24327.5,
+            19076.17
+          ],
+          "referenceScale": 1.6673,
+          "positionScales": 4,
+          "referenceInliers": 57
+        },
+        {
+          "ms": 269361,
+          "pngSha256": "5e765b805c5eba473682cfeb10a271a51c443eb7ed85c57e28cfe47831895a07",
+          "expected": "Teyvat",
+          "world": [
+            24170.15,
+            19125.68
+          ],
+          "referenceScale": 1.6664,
+          "positionScales": 4,
+          "referenceInliers": 41
+        },
+        {
+          "ms": 309969,
+          "pngSha256": "bbc75e55df54937b5adefc7831991201e36e32964ed04969b9df688c798e8936",
+          "expected": "Teyvat/LayeredMap_3330201",
+          "world": [
+            386.98,
+            572.38
+          ],
+          "referenceScale": 0.8336,
+          "positionScales": 4,
+          "referenceInliers": 245
+        },
+        {
+          "ms": 350577,
+          "pngSha256": "284993691d6a2aa920d83926c38af9df06a41c02de37594fb34aec4f6b8d9d0d",
+          "expected": "Teyvat/LayeredMap_3330201",
+          "world": [
+            516.61,
+            464.38
+          ],
+          "referenceScale": 0.8329,
+          "positionScales": 4,
+          "referenceInliers": 366
+        },
+        {
+          "ms": 391186,
+          "pngSha256": "15177b20409b6fdf5c1e94a694ff762183625669fa4d1a272c0ae6eaa18da487",
+          "expected": "Teyvat/LayeredMap_3330201",
+          "world": [
+            457.44,
+            363.75
+          ],
+          "referenceScale": 0.8325,
+          "positionScales": 4,
+          "referenceInliers": 234
+        }
+      ]
+    },
+    {
+      "id": "merusea",
+      "bvid": "BV1Cm4y1n7VS",
+      "part": 7,
+      "region": "海沫村",
+      "title": "海沫村 共32个(49-80)成就数80 神瞳19-22 神秘的书页13",
+      "cid": 1236683060,
+      "uploaderId": 431073645,
+      "uploader": "你的影月月",
+      "sha256": "474e953814082f3d7b652904dc26301255f8eafd4ccb83134562107b3f64edae",
+      "width": 1280,
+      "height": 720,
+      "split": "validation",
+      "frames": [
+        {
+          "ms": 74338,
+          "pngSha256": "7d9a62030933bf4fc6b3154d0422bdc5a71b4da59673746d794ff5cea3f0beae",
+          "expected": "Teyvat",
+          "world": [
+            23208.8,
+            19109.0
+          ],
+          "referenceScale": 1.6662,
+          "positionScales": 4,
+          "referenceInliers": 133
+        },
+        {
+          "ms": 191747,
+          "pngSha256": "80e2e7412d9f3871df1dc7cc20d5971701ca410d221e73250b13c216ed328bbc",
+          "expected": "Teyvat/LayeredMap_3340301",
+          "world": [
+            759.5,
+            840.38
+          ],
+          "referenceScale": 0.8335,
+          "positionScales": 4,
+          "referenceInliers": 65
+        },
+        {
+          "ms": 309156,
+          "pngSha256": "626d9c65771f6cc30633044d257101916cd826f6a08d3ad6ee65780c820e6423",
+          "expected": "Teyvat/LayeredMap_3340301",
+          "world": [
+            787.95,
+            1046.06
+          ],
+          "referenceScale": 0.8327,
+          "positionScales": 4,
+          "referenceInliers": 62
+        },
+        {
+          "ms": 426565,
+          "pngSha256": "94a09432a151f2d289b8c58747d446e5bf8d2317285f0037b4cb0659d5ef68d5",
+          "expected": "Teyvat/LayeredMap_3340302",
+          "world": [
+            968.69,
+            398.29
+          ],
+          "referenceScale": 0.8332,
+          "positionScales": 4,
+          "referenceInliers": 80
+        },
+        {
+          "ms": 543973,
+          "pngSha256": "de12dbd8518fea8b7e3115eb9f366e65be77f506a560fe523436b1962c98d184",
+          "expected": "Teyvat/LayeredMap_3340302",
+          "world": [
+            989.38,
+            566.38
+          ],
+          "referenceScale": 0.833,
+          "positionScales": 4,
+          "referenceInliers": 71
+        },
+        {
+          "ms": 661382,
+          "pngSha256": "7bd265895f507d8a5a432cde5048ed662ce9f560accefd76f528aa364187ddbb",
+          "expected": "Teyvat/LayeredMap_3340302",
+          "world": [
+            732.38,
+            638.34
+          ],
+          "referenceScale": 0.8347,
+          "positionScales": 4,
+          "referenceInliers": 165
+        },
+        {
+          "ms": 778791,
+          "pngSha256": "3a36f35f5a0c365f289db933c01486e4324d86ee198269b24b193e5fe28aef1f",
+          "expected": "Teyvat/LayeredMap_3340301",
+          "world": [
+            301.21,
+            1586.58
+          ],
+          "referenceScale": 0.8333,
+          "positionScales": 4,
+          "referenceInliers": 52
+        },
+        {
+          "ms": 896200,
+          "pngSha256": "ac436fdc03a6d8f8b9b66c1b3e8eab1fa1256bdc85cc756522506ebe684e1228",
+          "expected": "Teyvat/LayeredMap_3340301",
+          "world": [
+            483.2,
+            1225.82
+          ],
+          "referenceScale": 0.833,
+          "positionScales": 4,
+          "referenceInliers": 125
+        },
+        {
+          "ms": 1013609,
+          "pngSha256": "c2be1638928e81b3b1f913c9d364909caa95f60d7025e6119803882a3277f444",
+          "expected": "Teyvat/LayeredMap_3340301",
+          "world": [
+            481.74,
+            976.38
+          ],
+          "referenceScale": 0.8334,
+          "positionScales": 4,
+          "referenceInliers": 125
+        },
+        {
+          "ms": 1131017,
+          "pngSha256": "c87bff547a74eaaf3cb2fe21401c7a786e9c8840f4f31a9a5129b1632661e681",
+          "expected": "Teyvat/LayeredMap_3340301",
+          "world": [
+            354.3,
+            679.13
+          ],
+          "referenceScale": 0.8335,
+          "positionScales": 4,
+          "referenceInliers": 122
+        }
+      ]
+    },
+    {
+      "id": "chenyu",
+      "bvid": "BV1Kx4y117df",
+      "part": 12,
+      "region": "沉珑渊",
+      "title": "沉珑渊 共6个(146-151)成就数148",
+      "cid": 27800440604,
+      "uploaderId": 431073645,
+      "uploader": "你的影月月",
+      "sha256": "246646c7457f1ad78aedce12cc3e30b5407dae85110c1de0db7f5d13345ddf4e",
+      "width": 1280,
+      "height": 720,
+      "split": "validation",
+      "frames": [
+        {
+          "ms": 10211,
+          "pngSha256": "71005be9e9ee41fc4bfdfaf56b468d7ed037bccf7e98413ec32e24b4835e7933",
+          "expected": "Teyvat/LayeredMap_3410301",
+          "world": [
+            456.17,
+            447.19
+          ],
+          "referenceScale": 0.8329,
+          "positionScales": 4,
+          "referenceInliers": 94
+        },
+        {
+          "ms": 26340,
+          "pngSha256": "e7697f91b052e9665a0b5d94e4e0e2d792ec379dfd27fa3dea2d124d5f2a4324",
+          "expected": "Teyvat/LayeredMap_3410301",
+          "world": [
+            532.71,
+            549.85
+          ],
+          "referenceScale": 0.8334,
+          "positionScales": 4,
+          "referenceInliers": 91
+        },
+        {
+          "ms": 42468,
+          "pngSha256": "bdb402b77b9d33251405de2afcda28282431f752584f18b9adec7713debdf7b5",
+          "expected": "Teyvat/LayeredMap_3410301",
+          "world": [
+            620.58,
+            555.45
+          ],
+          "referenceScale": 0.8332,
+          "positionScales": 4,
+          "referenceInliers": 155
+        },
+        {
+          "ms": 58596,
+          "pngSha256": "8f548a035ee9c417304154f6a27eb32a203aa8db41ca3810480357ac42b10252",
+          "expected": "Teyvat/LayeredMap_3410301",
+          "world": [
+            600.15,
+            678.13
+          ],
+          "referenceScale": 0.8335,
+          "positionScales": 4,
+          "referenceInliers": 96
+        },
+        {
+          "ms": 74724,
+          "pngSha256": "78acdbed723029edc61cd4e396f2374c02d4bb59a5c1507a1366ccc6d5b15df9",
+          "expected": "Teyvat/LayeredMap_3410301",
+          "world": [
+            674.78,
+            719.33
+          ],
+          "referenceScale": 0.8336,
+          "positionScales": 4,
+          "referenceInliers": 103
+        },
+        {
+          "ms": 90852,
+          "pngSha256": "93ba72108e8ce1024d47f73f186243cd8feb2abdfc62abf7a5962c339b0ac15c",
+          "expected": "Teyvat/LayeredMap_3410301",
+          "world": [
+            656.84,
+            489.49
+          ],
+          "referenceScale": 0.8341,
+          "positionScales": 4,
+          "referenceInliers": 166
+        },
+        {
+          "ms": 106981,
+          "pngSha256": "73915d833be7fd045dc8c18c5afbfa9a1a7b83eb4eaf3c0f6196b0c9ee6537dd",
+          "expected": "Teyvat/LayeredMap_3410301",
+          "world": [
+            790.12,
+            401.36
+          ],
+          "referenceScale": 0.8335,
+          "positionScales": 4,
+          "referenceInliers": 141
+        },
+        {
+          "ms": 123109,
+          "pngSha256": "a627af61481f7b7d4e1afd6eee4c940e1acfc4b82b3887cbe968636f8f13f94a",
+          "expected": ""
+        },
+        {
+          "ms": 139237,
+          "pngSha256": "d265a7aa03cd7b4c19950d6252b6a993f9a29db565b9cd91286201b13dbcb841",
+          "expected": "Teyvat/LayeredMap_3410301",
+          "world": [
+            409.7,
+            325.59
+          ],
+          "referenceScale": 0.8332,
+          "positionScales": 4,
+          "referenceInliers": 74
+        },
+        {
+          "ms": 155365,
+          "pngSha256": "97ae0f73c3d8d11d09b5555e252c2087351fb79d3f6ce82313b4903ad9bd821e",
+          "expected": "Teyvat/LayeredMap_3410301",
+          "world": [
+            244.53,
+            366.1
+          ],
+          "referenceScale": 0.8327,
+          "positionScales": 4,
+          "referenceInliers": 54
+        }
+      ]
+    }
+  ]
+}

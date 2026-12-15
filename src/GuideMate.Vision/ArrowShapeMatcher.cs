@@ -12,6 +12,9 @@ internal static class ArrowShapeMatcher
     private const int CanvasSize = 48, ShapeSize = 40;
     private const int PackedShapeLength = CanvasSize * CanvasSize / 64;
 
+    // 自动地图模式在装入底图的后台任务中准备箭头，不占用第一张截图的有效期。
+    internal static void WarmUp() => _ = Templates.Value;
+
     public static ArrowDetection? Detect(Mat hsv)
     {
         using var mask = new Mat();

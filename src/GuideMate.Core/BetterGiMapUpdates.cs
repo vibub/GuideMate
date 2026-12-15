@@ -21,6 +21,7 @@ public static partial class BuiltInMapAssets
     {
         public IReadOnlyList<MapAsset> Maps { get; init; } = [SurfaceMap];
         public bool HasMultipleMaps => Maps.Count > 1;
+        public bool HasLayerLayout => Maps.Any(map => map.Placement != null);
     }
     public sealed record MapUpdate(MapVersion Version, long PackageSize, string PackageHash);
 
@@ -36,14 +37,25 @@ public static partial class BuiltInMapAssets
             .Select(path => (Path: path, Version: ReadCacheVersion(path)))
             .Where(cache => cache.Version > BaselineVersion)
             .OrderByDescending(cache => cache.Version)
-            .ThenByDescending(cache => File.Exists(Path.Combine(cache.Path, MultiMapManifestFile)));
+            .ThenByDescending(cache => File.Exists(Path.Combine(cache.Path, MultiMapManifestFile)))
+            // 同等完整时优先尝试最近一次安装，避免每次启动都校验多个大目录。
+            .ThenByDescending(cache => File.GetLastWriteTimeUtc(Path.Combine(cache.Path, MultiMapManifestFile)));
+        CachedMap? fallback = null;
         foreach (var cache in updates)
         {
+            // 复制、还原备份会改变文件时间。不能因为旧清单更新，就覆盖同版本已补齐的分层位置。
+            if (fallback != null && cache.Version != fallback.Version) return fallback;
             var maps = await ReadCachedMultiMapsAsync(cache.Path, cancellationToken).ConfigureAwait(false);
-            if (maps != null) return new(cache.Version!, cache.Path) { Maps = maps };
-            if (await VerifyCachedUpdateAsync(cache.Path, cancellationToken).ConfigureAwait(false))
-                return new(cache.Version!, cache.Path);
+            if (maps != null)
+            {
+                var candidate = new CachedMap(cache.Version!, cache.Path) { Maps = maps };
+                if (candidate.HasLayerLayout) return candidate;
+                if (fallback?.HasMultipleMaps != true) fallback = candidate;
+            }
+            else if (fallback == null && await VerifyCachedUpdateAsync(cache.Path, cancellationToken).ConfigureAwait(false))
+                fallback = new(cache.Version!, cache.Path);
         }
+        if (fallback != null) return fallback;
 
         var baseline = CacheDirectory(dataPath);
         return await IsReadyAsync(baseline, cancellationToken).ConfigureAwait(false) ? new(BaselineVersion, baseline) : null;

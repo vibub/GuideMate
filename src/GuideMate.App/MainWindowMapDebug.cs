@@ -33,7 +33,8 @@ public sealed partial class MainWindow
                 TraceMap("debug_enabled", new { running = _mapRunning, automatic = _settings.AutoDetectMinimaps,
                     guideIntervalMs = _guideMap.GuideInterval, gameIntervalMs = GameMapIntervalMs,
                     guideFreshnessMs = GuideMapFreshnessMs, gameFreshnessMs = GameMapFreshnessMs });
-                TraceMapDisplay(_mapDebugVisible == true ? (_guideMap.Position?.PlayerHeading == null ? "dot" : "arrow") : "hidden:debug_started");
+                TraceMapDisplay(_mapDebugVisible != true ? "hidden:debug_started" : _relativeFix?.Confirmed == true
+                    ? "relative_dot" : _guideMap.Position?.PlayerHeading == null ? "dot" : "arrow");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { _mapDebugStatus.Text = $"无法创建日志（{ex.GetType().Name}），请检查资料目录权限。"; }
@@ -114,9 +115,11 @@ public sealed partial class MainWindow
             _mapDebugLongestUnexpectedHiddenMs = Math.Max(_mapDebugLongestUnexpectedHiddenMs, now - unexpectedSince);
             _mapDebugUnexpectedHiddenSince = null;
         }
+        var guideStamp = _guideMap.Overlap?.Stamp ?? _guideMap.Stamp;
+        var gameStamp = _gameMap.Overlap?.Stamp ?? _gameMap.Stamp;
         TraceMap("display_state", new { state, visible, visibilityChanged, hideCategory = visible ? null : category,
-            hiddenDurationMs, guideAgeMs = _guideMap.Stamp == 0 ? (long?)null : now - _guideMap.Stamp,
-            gameAgeMs = _gameMap.Stamp == 0 ? (long?)null : now - _gameMap.Stamp,
+            hiddenDurationMs, guideAgeMs = guideStamp == 0 ? (long?)null : now - guideStamp,
+            gameAgeMs = gameStamp == 0 ? (long?)null : now - gameStamp,
             guideBusy = _guideMap.Busy, gameBusy = _gameMap.Busy, guideHeading = _guideMap.Position?.PlayerHeading,
             guideMap = _guideMap.Position?.MapId, gameMap = _gameMap.Position?.MapId });
     }
@@ -151,7 +154,9 @@ public sealed partial class MainWindow
             captureMs = timing.Captured - (timing.CaptureStarted ?? timing.Started),
             prefetched = timing.CaptureStarted < timing.Started,
             captureQueueMs = timing.CaptureStarted is { } at ? Math.Max(0, at - timing.Started) : (long?)null,
-            pixelWidth = result?.Size.Width, pixelHeight = result?.Size.Height, hudWidth = result?.Observation?.Region.Width,
+            pixelWidth = result?.Size.Width, pixelHeight = result?.Size.Height,
+            hudWidth = result?.Observation?.Region.Width ?? result?.Overlap?.Region.Width,
+            overlapSample = result?.Overlap != null,
             imageAgeMs = arrival - timing.CaptureStarted,
             workerQueueMs = timing.WorkerStarted - timing.WorkerQueued,
             decodeMs = lane == "guide" ? timing.VisionStarted - timing.WorkerStarted : null,

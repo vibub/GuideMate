@@ -19,12 +19,14 @@ public sealed partial class MainWindow
         public bool Busy;
         public bool FixedPlayerCenter, LiveCapture;
         public MinimapObservation? PendingRegion;
+        public (MinimapOverlap Terrain, long Stamp, long Ready)? WorkerOverlap;
+        public OverlapFrame? Overlap;
         public (OnlineFrameCapture Frame, ArrowRegion? Region, long Completed)? NextGuide;
         public (GameMapCapture.PixelFrame Frame, ArrowRegion? Region, long Completed)? NextGame;
         public int Revision, LastSourceReset, WorkerRevision = -1;
         public MapLocation? WorkerLocation, PendingMapLocation;
-        public bool WorkerHasCurrentMap, WorkerCanVerifyPendingMap;
-        public long? LastMapSearch, WorkerLocalRetryUntil;
+        public bool WorkerHasCurrentMap, WorkerCanVerifyPendingMap, WorkerCanRetryTerrain, WorkerRetriedSwitch;
+        public long? LastMapSearch, WorkerLocalRetryUntil, WorkerLocationTime;
         public string? LastConfirmedMapId;
         public ArrowRegion? CaptureRegion;
         public MapLocation? Position;
@@ -46,6 +48,8 @@ public sealed partial class MainWindow
     {
         public bool SceneConfirmed { get; init; }
         public bool ScenePending { get; init; }
+        public Cv.Rect? UnmappedRegion { get; init; }
+        public MinimapOverlap? Overlap { get; init; }
         public IReadOnlyList<string>? MapCandidates { get; init; }
     }
 
@@ -66,6 +70,7 @@ public sealed partial class MainWindow
     private static void ResetMapSearch(MapLane lane)
     {
         lane.Revision++; lane.CaptureRegion = null; lane.Position = null;
+        lane.Overlap = null;
         lane.NextGuide = null;
         lane.NextGame?.Frame.Dispose();
         lane.NextGame = null;
@@ -82,6 +87,7 @@ public sealed partial class MainWindow
         _mapAtlasSet?.Dispose(); _mapAtlasSet = null;
         _guideMap.Tracker.Reset(); _gameMap.Tracker.Reset();
         _guideMap.Evidence.Clear(); _gameMap.Evidence.Clear();
+        _guideMap.WorkerOverlap = _gameMap.WorkerOverlap = null;
     }
 
     private bool MapContextReady()
@@ -122,6 +128,7 @@ public sealed partial class MainWindow
     {
         if (!MapContextReady()) return;
         var now = Environment.TickCount64;
+        if (RenderMapOverlap(now)) return;
         if (MapPositionUnavailableReason(_guideMap, _gameMap, now, _position, _settings.Rate) is { } reason)
         {
             HideMapMarker(reason);
@@ -175,6 +182,7 @@ public sealed partial class MainWindow
         {
             lane.Tracker.Reset();
             lane.WorkerLocation = null;
+            lane.WorkerLocationTime = null;
             lane.WorkerHasCurrentMap = false;
             lane.LastMapSearch = null;
         }
@@ -183,6 +191,9 @@ public sealed partial class MainWindow
         lane.PendingRegion = null;
         lane.Evidence.Clear();
         lane.WorkerCanVerifyPendingMap = false;
+        lane.WorkerCanRetryTerrain = false;
+        lane.WorkerOverlap = null;
+        lane.WorkerRetriedSwitch = false;
         lane.WorkerLocalRetryUntil = null;
         lane.WorkerRevision = revision;
     }
@@ -218,6 +229,7 @@ public sealed partial class MainWindow
         ArrowRegion? capturedRegion, bool automatic, long timestamp, bool guide, bool widenSearch = false,
         bool sceneConfirmed = false, bool scenePending = false)
     {
+        lane.Overlap = null;
         if (observation == null)
         {
             // 游戏无新位置时不冻结屏幕圆点；攻略短暂丢帧允许游戏继续投影最近的世界坐标。
@@ -317,8 +329,16 @@ public sealed partial class MainWindow
     // 识别线程完成到 UI 接收之间也可能过期，此时原图只能提供下一帧的搜索位置。
     private static MapFrameResult CheckMapDeliveryAge(MapLane lane, MapFrameResult result, long age, int freshness)
     {
-        if (!lane.LiveCapture || age <= freshness || result.Observation is not { } obs) return result;
+        if (!lane.LiveCapture || age <= freshness) return result;
+        if (result.Overlap != null)
+        {
+            if (lane.WorkerOverlap is { } sample && ReferenceEquals(sample.Terrain, result.Overlap))
+                lane.WorkerOverlap = (sample.Terrain, sample.Stamp, sample.Stamp + age);
+            return result with { Overlap = null };
+        }
+        if (result.Observation is not { } obs) return result;
         lane.WorkerHasCurrentMap = false;
+        lane.WorkerLocationTime = null;
         lane.WorkerLocalRetryUntil = null;
         lane.PendingMapLocation = obs.Location;
         lane.PendingRegion = obs;
@@ -326,6 +346,12 @@ public sealed partial class MainWindow
         return result with { Observation = null, SceneConfirmed = false, ScenePending = true,
             MatchState = "map_delivery_expired", WidenSearch = false };
     }
+
+    // 绝对候选和相对地形共用从截图开始的时限，含识别返回后等待界面接收的时间。
+    // 节流帧复用的裁切不算新锚点。超过时限时让两路采样入口丢弃旧任务并重新取图。
+    private static bool HasPendingMapSample(MapLane lane, MapFrameResult result, long stamp, long delivered) =>
+        delivered - stamp is >= 0 and < MapConfirmationCropTimeoutMs
+        && (result.ScenePending || result.Overlap != null || lane.WorkerOverlap is { } anchor && anchor.Stamp == stamp);
 
     private async Task SampleGuideMapAsync(long started)
     {
@@ -355,6 +381,7 @@ public sealed partial class MainWindow
             }
             if (frame == null)
             {
+                lane.WorkerOverlap = null;
                 TraceMapSample("guide", sampleGap, new(started, captured), null, "unavailable", cropped, expanded);
                 lane.GuideInterval = 160;
                 AcceptMapFrame(lane, null, default, region, automatic, captured, true);
@@ -380,6 +407,7 @@ public sealed partial class MainWindow
                 RenderMapPosition(); return;
             }
             var workerQueued = Environment.TickCount64;
+            var paired = PairedTerrain(lane, workerQueued);
             var work = Task.Run(() =>
             {
                 var workerStarted = Environment.TickCount64;
@@ -389,7 +417,7 @@ public sealed partial class MainWindow
                 var visionStarted = Environment.TickCount64;
                 var result = maps == null
                     ? LocateMapFrame(lane, revision, image, locator!, automatic, cropped, false, imageTime)
-                    : LocateMapScene(lane, revision, image, maps, automatic, cropped, false, imageTime);
+                    : LocateMapScene(lane, revision, image, maps, automatic, cropped, false, imageTime, paired);
                 return (Result: result, Timing: new MapSampleTiming(started, captured, imageTime, workerQueued,
                     workerStarted, visionStarted, Environment.TickCount64));
             });
@@ -403,14 +431,15 @@ public sealed partial class MainWindow
             var delivered = Environment.TickCount64;
             if (!_mapRunning || generation != _mapGeneration || revision != lane.Revision) { TraceMap("guide_result_discarded"); return; }
             var result = CheckMapDeliveryAge(lane, sample.Result, delivered - imageTime, GuideMapFreshnessMs);
+            var pendingSample = HasPendingMapSample(lane, result, imageTime, delivered);
             if (!IsCurrentGuideMapSource(key, _mediaKey, videoGeneration, _onlineGeneration, _videoSeeking, frame.MediaKey)
-                || delivered - imageTime > 1200 && !result.ScenePending)
+                || delivered - imageTime > 1200 && !pendingSample)
             {
                 ResetMapLane(lane); HideMapMarker(delivered - imageTime > 1200 ? "guide_result_too_old" : "guide_source_changed"); return;
             }
             ScheduleGuide(lane, result.Observation?.Location, result.Confidence, frame.Paused, imageTime);
             var applied = AcceptMapFrame(lane, result.Observation, result.Size, region, automatic, imageTime, true, result.WidenSearch,
-                result.SceneConfirmed, result.ScenePending) != null;
+                result.SceneConfirmed, pendingSample) != null;
             if (applied)
             {
                 lane.VideoTime = frame.Time;
@@ -419,6 +448,8 @@ public sealed partial class MainWindow
             else if (maps == null && result.Observation == null && revision == lane.Revision)
             { lane.LastFrameId = frame.FrameId; lane.LastFrameLocated = false; }
             TraceMapSample("guide", sampleGap, sample.Timing, result, frame.Method, cropped, expanded, applied, delivered);
+            if (result.Overlap != null && revision == lane.Revision)
+                await UpdateMapOverlapAsync(lane, result.Overlap, imageTime, frame.Time, default);
             RenderMapPosition();
         }
         catch (Exception ex)
@@ -446,6 +477,7 @@ public sealed partial class MainWindow
         try
         {
             var workerQueued = Environment.TickCount64;
+            var paired = PairedTerrain(lane, workerQueued);
             lane.LiveCapture = maps != null;
             var prefetch = lane.LiveCapture && lane.Position == null && lane.PendingRegion == null;
             var pending = lane.NextGame;
@@ -464,7 +496,7 @@ public sealed partial class MainWindow
                         started, captured, WorkerQueued: workerQueued, WorkerStarted: workerStarted, WorkerFinished: captured));
                 var result = maps == null
                     ? LocateMapFrame(lane, revision, frame.Image, locator!, automatic, cropped, region == null, frame.CaptureStarted)
-                    : LocateMapScene(lane, revision, frame.Image, maps, automatic, cropped, region == null, frame.CaptureStarted);
+                    : LocateMapScene(lane, revision, frame.Image, maps, automatic, cropped, region == null, frame.CaptureStarted, paired);
                 return (Result: (MapFrameResult?)result, frame.Bounds, Timing: new MapSampleTiming(started, captured,
                     frame.CaptureStarted, workerQueued, workerStarted, captured, Environment.TickCount64));
             });
@@ -483,24 +515,29 @@ public sealed partial class MainWindow
             {
                 // 离开游戏或窗口几何变化后，由上下文重置接管。
                 if (!MapContextReady() || revision != lane.Revision) return;
+                lane.WorkerOverlap = null;
                 TraceMapSample("game", sampleGap, sample.Timing, null, "unavailable", cropped, expanded, delivered: delivered);
                 AcceptMapFrame(lane, null, default, region, automatic, sample.Timing.Captured, false);
+                _relativeFix = null;
                 HideMapMarker("game_capture_unavailable"); return;
             }
             var imageTime = sample.Timing.CaptureStarted!.Value;
             var result = CheckMapDeliveryAge(lane, sample.Result, delivered - imageTime, GameMapFreshnessMs);
-            if (!GameMapCapture.IsCurrentWindow(handle, fullBounds) || delivered - imageTime > 1200 && !result.ScenePending)
+            var pendingSample = HasPendingMapSample(lane, result, imageTime, delivered);
+            if (!GameMapCapture.IsCurrentWindow(handle, fullBounds) || delivered - imageTime > 1200 && !pendingSample)
             {
                 ResetMapLane(lane); HideMapMarker(delivered - imageTime > 1200 ? "game_result_too_old" : "game_capture_context_changed"); return;
             }
             var applied = AcceptMapFrame(lane, result.Observation, result.Size, region, automatic, imageTime, false, result.WidenSearch,
-                result.SceneConfirmed, result.ScenePending) != null;
+                result.SceneConfirmed, pendingSample) != null;
             if (applied)
             {
                 var r = result.Observation!.Region;
                 lane.MarkerBounds = new(sample.Bounds.X + r.X, sample.Bounds.Y + r.Y, r.Width, r.Height);
             }
             TraceMapSample("game", sampleGap, sample.Timing, result, "pixels", cropped, expanded, applied, delivered);
+            if (result.Overlap != null && revision == lane.Revision)
+                await UpdateMapOverlapAsync(lane, result.Overlap, imageTime, 0, sample.Bounds);
             RenderMapPosition();
         }
         catch (Exception ex)
