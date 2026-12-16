@@ -301,6 +301,15 @@ internal static class MapTrackingStateSpecs
                 }
                 Set(game, "LiveCapture", true);
                 reset.Invoke(null, [game]);
+                Check(Recheck(firstHud, 8000, 12) == null && Recheck(firstHud, 8079, 12) == null
+                    && Recheck(firstHud, 8080, 12)?.MapId == "Teyvat",
+                    "游戏已有候选时允许下一拍复核，未到 80 毫秒不能提前确认");
+                reset.Invoke(null, [game]);
+                Check(Recheck(firstHud, 8500, 12) == null && Recheck(undergroundHud, 8580, 12) == null
+                    && Get<MinimapObservation?>(game, "PendingRegion")?.Location.MapId == floorId
+                    && Recheck(undergroundHud, 8660, 12)?.MapId == floorId,
+                    "游戏第二张图恰逢传送，旧候选不能为新层凑够两帧");
+                reset.Invoke(null, [game]);
                 Check(Recheck(firstHud, 10000, 1300) == null && Get<MinimapObservation>(game, "PendingRegion") != null
                     && Recheck(undergroundHud, 11300, 45) == null
                     && Recheck(undergroundHud, 11600, 45)?.MapId == floorId,
@@ -392,6 +401,11 @@ internal static class MapTrackingStateSpecs
                 Cv.Cv2.FillPoly(featureless, [new Cv.Point[] { new(126, 108), new(135, 131), new(126, 125), new(117, 131) }],
                     new Cv.Scalar(255, 220, 20));
                 Set(game, "LiveCapture", true);
+                Check(Recheck(featureless, 20000, 12) == null && Recheck(undergroundHud, 20080, 12) == null
+                    && Get<MinimapObservation?>(game, "PendingRegion") == null
+                    && Recheck(undergroundHud, 20100, 12) == null && Recheck(undergroundHud, 20180, 12)?.MapId == floorId,
+                    "游戏地形搜索失败仍等待 100 毫秒，有候选后才能按下一拍复核");
+                reset.Invoke(null, [game]);
                 Check(Recheck(undergroundHud, 21000, 25) == null && Recheck(undergroundHud, 21100, 25)?.MapId == floorId
                     && Recheck(featureless, 21600, 220) == null && Get<bool>(game, "WorkerCanRetryTerrain")
                     && Recheck(firstHud, 21840, 25) == null && Get<MinimapObservation?>(game, "PendingRegion")?.Location.MapId == "Teyvat"
@@ -565,6 +579,52 @@ internal static class MapTrackingStateSpecs
                 Check(SceneSample(firstHud, alternatingStart + 2100) == ("map_confirmation_pending", null)
                     && SceneSample(firstHud, alternatingStart + 2200) == ("map_confirmed", "Teyvat"),
                     "返回完整画面时废弃旧裁切候选，仍用两次定位确认");
+
+                var deferCrop = windowType.GetMethod("DeferGuideCrop", methods)!;
+                bool WaitForCrop(object lane, int width, long time) =>
+                    (bool)deferCrop.Invoke(null, [lane, new Cv.Size(1280, 720), new Cv.Rect(40, 16, width, width), time])!;
+                Check(WaitForCrop(guide, 142, 1000) && WaitForCrop(guide, 142, 1799)
+                    && !WaitForCrop(guide, 142, 1800) && !WaitForCrop(game, 142, 1000),
+                    "只有原尺寸攻略短暂保留完整画面，重复复核不推迟 800 毫秒的截止时间");
+                var widen = locateScene.ReturnType.GetProperty("WidenSearch")!;
+                bool LostArrow(object lane, long time, bool automatic)
+                {
+                    var result = locateScene.Invoke(null, [lane, Get<int>(lane, "Revision"), blank, atlasSet,
+                        automatic, automatic, false, time, null, freshAge])!;
+                    return observation.GetValue(result) == null && (bool)widen.GetValue(result)!;
+                }
+                Check(!LostArrow(guide, alternatingStart + 2600, true)
+                    && LostArrow(guide, alternatingStart + 2700, true),
+                    "攻略已锁定的裁切丢失箭头时先重试，连续丢失才请求完整画面");
+                resetSearch.Invoke(null, [guide]);
+                Check(!WaitForCrop(guide, 376, 2000) && WaitForCrop(guide, 142, 2000)
+                    && SceneSample(undergroundHud, alternatingStart + 2800) == ("map_confirmation_pending", null)
+                    && SceneSample(undergroundHud, alternatingStart + 2900) == ("map_confirmed", floorId),
+                    "放大的攻略可直接锁区，切镜头后新图层仍须两次确认");
+                Check(!LostArrow(guide, alternatingStart + 3300, false)
+                    && !LostArrow(guide, alternatingStart + 3400, false),
+                    "手动攻略选区丢失箭头时不要求改回完整画面");
+
+                reset.Invoke(null, [game]);
+                Set(game, "LiveCapture", true);
+                const long cropStart = 50000;
+                Check(Recheck(firstHud, cropStart, 10) == null && Recheck(firstHud, cropStart + 80, 10)?.MapId == "Teyvat"
+                    && !LostArrow(game, cropStart + 500, true) && LostArrow(game, cropStart + 600, true)
+                    && Get<long?>(game, "LastMapSearch") == cropStart + 80,
+                    "自动游戏选区连续丢失箭头时请求整窗，不把找不到箭头的一帧算作底图搜索");
+                resetSearch.Invoke(null, [game]);
+                Check(Recheck(undergroundHud, cropStart + 680, 10) == null
+                    && Recheck(undergroundHud, cropStart + 760, 10)?.MapId == floorId
+                    && !LostArrow(game, cropStart + 1200, false) && !LostArrow(game, cropStart + 1300, false),
+                    "退回整窗后旧坐标不能替新层确认，手动游戏选区失锁不要求扩区");
+                reset.Invoke(null, [game]);
+                using var narrow = new Cv.Mat(blank, new Cv.Rect(0, 0, 96, 96));
+                var lost = locateScene.Invoke(null, [game, Get<int>(game, "Revision"), narrow, atlasSet,
+                    true, true, false, cropStart + 1500, null, freshAge])!;
+                Check(observation.GetValue(lost) == null && (bool)widen.GetValue(lost)!
+                    && (string)sceneState.GetValue(lost)! == "map_recheck_region" && Get<long?>(game, "LastMapSearch") == null,
+                    "极小的自动裁切失锁时直接重新测圆，不在截断的地形上判断传送落点");
+                Set(game, "LiveCapture", false);
 
                 reset.Invoke(null, [game]);
                 Check(!ResetIfStalled(game, 1000, true, false) && !ResetIfStalled(game, 2900, true, false)

@@ -107,6 +107,24 @@ internal static class MapTerrainContrast
                 2 * xy / (xx + yy + outside)) : null;
     }
 
+    // 环形建筑的内墙可能在两张地图上都能匹配。仅当整体纹理也很弱时，检查
+    // 至少四个分区中的大面积明暗冲突，避免一处图标或半透明边缘否决整个楼层。
+    public static bool ContradictsPassages(Evidence terrain)
+    {
+        if (terrain.Score >= .30 || terrain.ToneError < 18 || !double.IsFinite(terrain.ToneError)) return false;
+        Span<int> cells = stackalloc int[36];
+        cells.Clear();
+        var blocks = 0;
+        var count = 0;
+        foreach (var point in terrain.Samples)
+        {
+            if (point == default || Math.Abs(point.Tone - point.ExpectedTone) < 32) continue;
+            if (++cells[point.Cell] == 8) blocks++;
+            count++;
+        }
+        return blocks >= 4 && count >= 96;
+    }
+
     // 两张图都通过当前帧几何验证后，只比较它们有明显分歧的通道。压缩、透明度及
     // 地图外的背景会改变整体亮度，故还要限制绝对误差并要求多个区域一致。
     public static bool MatchesPassages(Evidence first, Evidence other)

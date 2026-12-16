@@ -103,8 +103,12 @@ public sealed partial class MainWindow
                 // 地形突变前可能刚复核过旧层。只允许已锁定状态触发一次提前搜索，
                 // 短暂遮挡或旧地表缓存无法确认附近是否有其他层时，先留一次局部重试。
                 var age = frameAgeMs();
-                checkTransition = age <= freshness && lane.Tracker.LayerAppearanceChanged && sinceSearch >= MapVerifyPendingIntervalMs
-                    && maps.HasCompetingLayer(recent!);
+                // 攻略刚恢复时常先显示游戏原图，再把小地图放到另一处。完整画面
+                // 已经在手时直接找新圆心，原位置失去箭头不能用来确认本帧。
+                var guideMoved = automatic && !cropped && !lane.FixedPlayerCenter
+                    && tracking.Diagnostics.LocalFailureState == "player_arrow_missing";
+                checkTransition = age <= freshness && sinceSearch >= MapVerifyPendingIntervalMs
+                    && (guideMoved || lane.Tracker.LayerAppearanceChanged && maps.HasCompetingLayer(recent!));
                 if (!checkTransition && age < MapLocalRetryWindowMs)
                 {
                     lane.WorkerLocalRetryUntil = timestamp + MapLocalRetryWindowMs;
@@ -116,6 +120,12 @@ public sealed partial class MainWindow
         // 全图恢复要重新比较场景，避免相同平面坐标上的另一层命中旧索引。
         lane.WorkerHasCurrentMap = false;
         var diagnostics = tracking?.Diagnostics ?? new MapTrackingDiagnostics(0, 0, 0, 0, 0, null);
+        // 过窄的旧裁切可能只剩两张地图共有的建筑。若邻域给出了不相容的位置，
+        // 也可能是小地图已缩放。换一张完整截图重新测圆，保留近期楼层供补查。
+        // 本帧未搜索底图，不推迟下一次搜索；已有候选和原位切层仍在当前选区复核。
+        if (automatic && cropped && lane.FixedPlayerCenter && recheck == null && lane.PendingMapLocation == null
+            && (Math.Min(image.Width, image.Height) < 112 || tracking?.Observation != null))
+            return new(null, image.Size(), 0, true, false, "map_recheck_region", diagnostics);
         var widen = tracking?.WidenSearch == true;
         bool Expired() => System.Threading.Volatile.Read(ref lane.Revision) != revision
             || frameAgeMs() >= (lane.LiveCapture ? MapConfirmationCropTimeoutMs : 1200);
@@ -128,11 +138,16 @@ public sealed partial class MainWindow
         }
         var quickVerification = recheck == null && sinceSearch < MapSearchIntervalMs;
         var canRetry = checkTransition || lane.WorkerCanVerifyPendingMap || lane.WorkerCanRetryTerrain;
-        if (Expired() || quickVerification && (!canRetry || sinceSearch < MapVerifyPendingIntervalMs))
+        // 游戏每 80 毫秒采样一次。已有候选时可用下一次独立采集完成复核，
+        // 不让较快的首帧反而多等一拍。无候选、地形失败与攻略仍按原间隔。
+        var verifyInterval = lane.LiveCapture && lane.FixedPlayerCenter && lane.WorkerCanVerifyPendingMap
+            && lane.PendingRegion != null ? GameMapIntervalMs : MapVerifyPendingIntervalMs;
+        if (Expired() || quickVerification && (!canRetry || sinceSearch < verifyInterval))
             return new(null, image.Size(), 0, widen, false, "map_search_throttled", diagnostics)
                 { ScenePending = lane.PendingMapLocation != null };
 
         var terrainRetry = quickVerification && lane.WorkerCanRetryTerrain;
+        var previousSearch = lane.LastMapSearch;
         lane.LastMapSearch = timestamp;
         if (!quickVerification) lane.WorkerRetriedSwitch = false;
         lane.WorkerCanVerifyPendingMap = false;
@@ -166,6 +181,14 @@ public sealed partial class MainWindow
             lane.WorkerCanRetryTerrain = !quickVerification && !search.Ambiguous
                 && (checkTransition ? frameAgeMs() <= freshness : frameAgeMs() < MapLocalRetryWindowMs)
                 && (search.FailureStage is "terrain" or "candidates" || recent != null && cropped);
+            // 旧选区仍找不到箭头时，这次未查底图，下一张完整画面可沿用原搜索时刻。
+            // 攻略在短暂遮挡后先重试，游戏在地形失锁后可直接重新测圆。
+            if (automatic && cropped && search.FailureStage == "arrow"
+                && (lane.FixedPlayerCenter || recent != null && hint == null && (retryUntil != null || tracking == null)))
+            {
+                widen = true;
+                lane.LastMapSearch = previousSearch;
+            }
             lane.PendingMapLocation = null;
             return new(null, image.Size(), 0, widen, false, search.Ambiguous ? "map_search_ambiguous" : "map_not_matched", diagnostics)
             {

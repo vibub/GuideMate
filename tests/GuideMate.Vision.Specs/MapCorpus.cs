@@ -174,8 +174,10 @@ internal static class MapCorpus
 
     public static async Task RunAsync(string manifest, string profile, string mode, string? ablation)
     {
-        if (mode is not ("single" or "game" or "dual" or "diagnose" or "overlap" or "crop" or "insets"))
-            throw new ArgumentException("Choose single, game, dual, diagnose, overlap, crop or insets.");
+        var pairedHud = mode.StartsWith("dual-hud-", StringComparison.Ordinal);
+        var hudHeight = MapHudSimulation.Height(pairedHud ? mode[5..] : mode);
+        if (hudHeight == 0 && mode is not ("single" or "game" or "dual" or "diagnose" or "overlap" or "crop" or "insets"))
+            throw new ArgumentException("Choose single, game, dual, diagnose, overlap, crop, insets, hud-<height> or dual-hud-<height> (720/1080/1440).");
         var json = File.ReadAllText(manifest);
         var samples = mode == "insets" ? InsetCrops(json) : JsonSerializer.Deserialize<Frame[]>(json, Json)!;
         var root = Path.GetDirectoryName(Path.GetFullPath(manifest))!;
@@ -199,17 +201,22 @@ internal static class MapCorpus
                 throw new InvalidDataException("样本哈希与固定清单不符：" + sample.File);
             using var frame = Cv2.ImDecode(png, ImreadModes.Color);
             if (frame.Empty()) throw new InvalidDataException(sample.File);
-            if (mode == "dual")
+            // 在计时前缩放整张视频帧。游戏入口不接收原片的选区或箭心。
+            using var window = hudHeight > 0 ? MapHudSimulation.Create(frame, hudHeight) : null;
+            string ProbeGame(bool diagnose) => Probe(window!, sample with { Hud = null, Anchor = null }, atlas,
+                true, diagnose, hudHeight: hudHeight);
+            if (mode == "dual" || pairedHud)
             {
-                // 两路从同一已解码画面同时起跑；游戏侧只在游戏 HUD 范围搜索。
+                // 两路共享索引并同时起跑，攻略端始终接收未经缩放的原图。
                 using var go = new Barrier(2);
                 var pair = await Task.WhenAll(new[] { false, true }.Select(game => Task.Run(() =>
                 {
                     go.SignalAndWait();
-                    return Probe(frame, sample, atlas, game, false);
+                    return game && window != null ? ProbeGame(false) : Probe(frame, sample, atlas, game, false);
                 })));
                 foreach (var row in pair) Console.WriteLine(row);
             }
+            else if (window != null) Console.WriteLine(ProbeGame(true));
             else if (mode is "crop" or "insets")
             {
                 if (sample.Hud is not [var x, var y, var width, var height])
@@ -262,9 +269,8 @@ internal static class MapCorpus
                 var q = gameView.View.ToMinimap(p);
                 delta = new((q.X - center.X) * region.Width / game.Width, (q.Y - center.Y) * region.Height / game.Height);
             }
-            using var full = new Mat(720, 1280, MatType.CV_8UC3, Scalar.All(60));
-            using var inset = new Mat(full, new Rect(42, 16, 512, 288));
-            Cv2.Resize(other, inset, inset.Size(), interpolation: InterpolationFlags.Area);
+            var inset = MapHudSimulation.Inset(720);
+            using var full = MapHudSimulation.Create(other, 720);
             var checkedRegions = new List<MapCropComparison>();
             var search = atlas.Search(full, true, true, null, compared: checkedRegions.Add);
             var found = search is { Ambiguous: false, FailureStage: "terrain", EvidenceRegion: { } candidate }
@@ -299,7 +305,8 @@ internal static class MapCorpus
         Compare(later, 600, Convert.ToHexString(SHA256.HashData(png)));
     }
 
-    private static string Probe(Mat image, Frame frame, MapAtlasSet maps, bool game, bool diagnose, bool automatic = true)
+    private static string Probe(Mat image, Frame frame, MapAtlasSet maps, bool game, bool diagnose, bool automatic = true,
+        int? hudHeight = null)
     {
         var crops = new List<MapCropComparison>();
         var watch = Stopwatch.StartNew();
@@ -344,12 +351,14 @@ internal static class MapCorpus
                 headingError = Math.Abs((dir.Angle + Math.Atan2(location.B, location.A) * 180 / Math.PI - angle + 540) % 360 - 180);
         }
         return JsonSerializer.Serialize(new { frame.File, frame.Group, frame.Split, expected, lane = game ? "game" : "guide",
+            hudHeight, center = hit.Observation is { Region: var area, Location.PlayerPixel: { } atPixel }
+                ? new MapPoint(area.X + atPixel.X, area.Y + atPixel.Y) : (MapPoint?)null,
             map = hit.MapId, position, correct = expected == null ? (bool?)null : string.IsNullOrEmpty(expected)
                 ? hit.Observation == null : hit.MapId == expected && position.HasValue,
             ms, hit.CropCount, hit.RimMs, hit.ExtractMs, hit.VoteMs, hit.GeometryMs, hit.Diagnostics.LockWaitMs, expired = hit.FailureStage == "expired" || ms >= 1200, hit.FailureStage, hit.Ambiguous,
             candidate, compared = hit.Candidates, candidateInHud, correctRegion, arrow, arrowError, croppedMap, knownFloor,
             crops = diagnose ? crops.Select(c => new { c.Crop.Region.X, c.Crop.Region.Y, c.Crop.Region.Width,
-                c.Crop.Region.Height, c.Crop.Player, c.Scale, c.Enhanced, c.RawPoints, c.MaskedPoints, c.ElapsedMs,
+                c.Crop.Region.Height, c.Crop.Player, c.Scale, c.Enhanced, c.UsedChroma, c.RawPoints, c.MaskedPoints, c.ElapsedMs,
                 count = c.Maps.Count, c.FirstBatchSize, c.DeferredMaps, c.StrongestInliers, c.Supplemental, c.CandidateMs, c.Layers }) : null,
             hit.UsedContrastRetry, hit.UsedEnlargement, hit.VerifiedNativeDetail,
             worldPixelError = error, headingError });

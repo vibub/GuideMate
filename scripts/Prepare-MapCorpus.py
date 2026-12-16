@@ -104,10 +104,29 @@ def prepare(clip, media, output, fetch):
     return entries
 
 
+def add_zoom_targets(spec):
+    # 原尺寸时刻在本版，剪辑放大的时刻复用 v1。两组必须来自同一批原片。
+    targets = {large for small, large in spec["zoomPairs"]}
+    clips = {c["id"]: c for c in spec["clips"]}
+    for source in json.loads(MANIFEST.read_text(encoding="utf-8"))["clips"]:
+        for frame in source["frames"]:
+            file = f"{source['id']}/{frame['ms']:07d}.png"
+            if file not in targets:
+                continue
+            clip = clips[source["id"]]
+            if clip["sha256"] != source["sha256"] or not frame.get("expected"):
+                raise ValueError(f"Invalid magnified clip: {file}")
+            clip.setdefault("followUps", []).append(frame)
+            targets.remove(file)
+    if targets:
+        raise ValueError(f"Missing magnified frames: {targets}")
+
+
 def motion_clips(spec):
     # 本组只需每个落点的五张原片。允许把它们生成在独立目录，避免再复制完整语料。
     motion = spec["teleportMotion"]
-    if set(motion) != set(spec["teleportProbes"]):
+    # 部分原片在静帧后立即打开菜单或放大地图，移动回放只选比例保持稳定的片段。
+    if set(motion) != set(spec.get("movingTeleportProbes", spec["teleportProbes"])):
         raise ValueError("Motion samples must cover each pinned teleport location.")
     for clip in spec["clips"]:
         frames = []
@@ -162,13 +181,16 @@ def main():
                     return prepare(clip, media, args.output, False)
         return prepare(clip, first, args.output, args.fetch)
 
+    if "zoomPairs" in spec and not args.moving_teleports:
+        add_zoom_targets(spec)
     clips = motion_clips(spec) if args.moving_teleports else spec["clips"]
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         batches = list(pool.map(prepare_clip, clips))
     rows = [row for batch in batches for row in batch]
     hashes = {row["file"]: row["sha256"] for row in rows}
     if args.moving_teleports:
-        routes = list(teleport_frames(spec["teleportProbes"], hashes, moving=True))
+        probes = spec.get("movingTeleportProbes", spec["teleportProbes"])
+        routes = list(teleport_frames(probes, hashes, moving=True))
         (args.output / "teleports-moving.json").write_text(json.dumps(routes, indent=2), encoding="utf-8")
         print(f"moving teleports: {len(routes)} from {len(hashes)} original frames")
         return
@@ -179,6 +201,15 @@ def main():
     paired = [reference[i * len(reference) // count] for i in range(count)]
     # 拼接传送场景时，回放时钟与原片时间分开，不能把跨分集的剪接当成自然移动。
     cases = []
+    if "zoomPairs" in spec:
+        routes = []
+        for i, pair in enumerate(spec["zoomPairs"]):
+            for part, (start, target) in enumerate((pair, pair[::-1]), 1):
+                for ms in (0, 100, 200, 1000, *range(1100, 3000, 100)):
+                    file = start if ms <= 1000 else target
+                    routes.append(dict(file=file, sha256=hashes[file], bvid=f"resize-{i}", part=part, ms=ms))
+        (args.output / "zoom.json").write_text(json.dumps(routes, indent=2), encoding="utf-8")
+        print(f"zoom: {len(routes)}")
     if "teleportProbes" in spec:
         routes = list(teleport_frames(spec["teleportProbes"], hashes))
         (args.output / "teleports.json").write_text(json.dumps(routes, indent=2), encoding="utf-8")

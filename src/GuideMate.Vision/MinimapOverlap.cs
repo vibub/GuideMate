@@ -39,7 +39,7 @@ public sealed class MinimapOverlap
         var scale = (double)Side / side;
         var square = new Rect((crop.Width - side) / 2, (crop.Height - side) / 2, side, side);
         var view = MinimapDetector.RefinePlayerPixel(crop, new(scale, 0, (.5 - square.X) * scale - .5,
-            (.5 - square.Y) * scale - .5, crop.Width, crop.Height, 1) { PlayerPixel = p }, compact: true);
+            (.5 - square.Y) * scale - .5, crop.Width, crop.Height, 1) { PlayerPixel = p });
         using var source = new Mat(crop, square);
         using var normalized = new Mat();
         Cv2.Resize(source, normalized, new(Side, Side), interpolation: side > Side ? InterpolationFlags.Area : InterpolationFlags.Linear);

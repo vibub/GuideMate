@@ -48,6 +48,8 @@ internal static class MultiMapChecks
             CheckPassageTone(directory.FullName, maps[0], maps[1], upper, region, Check);
             CheckRelativePosition(upper, lower, region, Check);
             CheckRotatingAnchor(upper, region, Check);
+            CheckMotionReference(directory.FullName, upper, lower, region, Check);
+            CheckGameHud(atlases, maps[0].Id, maps[1].Id, upperHud, lowerHud, Check);
             CheckLayerCacheSelection(directory.FullName, maps[0], Check);
             var seed = first.Observation! with { Location = first.Observation!.Location with { MapId = first.MapId } };
             var freshFloor = atlases.VerifyCurrentFrame(lowerHud, seed, false, () => false);
@@ -155,6 +157,14 @@ internal static class MultiMapChecks
             var tinyMiss = atlases.Search(tinyBlank, false, false, second.MapId);
             Check(tinyMiss.Observation == null && tinyMiss.FailureStage == "arrow",
                 "小尺寸黑帧通过低清路径仍不能定位");
+            var smallHint = small.Observation! with { Location = small.Observation!.Location with { MapId = small.MapId } };
+            using var otherSide = new Mat();
+            Cv2.Resize(upperHud, otherSide, smallHud.Size(), interpolation: InterpolationFlags.Area);
+            var smallSwitch = atlases.VerifyCurrentFrame(otherSide, smallHint, false, () => false);
+            Check(smallSwitch is { UsedEnlargement: true } && smallSwitch.MapId == first.MapId
+                && IsPosition(smallSwitch, 300, 260), "复核放大小图时仍重新检索，不能让上次的楼层压过新落点");
+            Check(atlases.VerifyCurrentFrame(tinyBlank, smallHint, false, () => false)?.Observation == null,
+                "复核放大方式时，黑屏不能借用上一张图的玩家或地形");
             Check(atlases.Search(lowerHud, false, false, second.MapId, () => true).Observation == null, "超时搜索不返回部分候选的定位");
 
             using var tracker = new MinimapTracker();
@@ -475,6 +485,107 @@ internal static class MultiMapChecks
         check(Read(noArrow) == null && Read(featureless) == null, "无箭头或只有箭头都不能生成相对位置");
     }
 
+    private static void CheckGameHud(MapAtlasSet atlases, string upper, string lower, Mat upperHud, Mat lowerHud,
+        Action<bool, string> check)
+    {
+        // 同一屏幕位置连续出现两层。附近的青色装饰也有圆周，不能作为新箭心。
+        using var frame = new Mat(720, 1280, MatType.CV_8UC3, Scalar.All(60));
+        var region = new Rect(42, 16, 152, 152);
+        using var inset = new Mat(frame, region);
+        void Paint(Mat hud)
+        {
+            Cv2.Resize(hud, inset, inset.Size(), interpolation: InterpolationFlags.Area);
+            Cv2.Circle(inset, new(76, 76), 74, Scalar.White, 2);
+        }
+        Paint(upperHud);
+        using (var waterway = frame.Clone())
+        {
+            // 保留底图和圆弧，单独用水道代替箭头。地形匹配本身无法发现这个错位。
+            Cv2.Circle(waterway, new(118, 92), 20, Scalar.All(60), -1);
+            Point[] shape = [new(118, 81), new(126, 101), new(118, 96), new(110, 101)];
+            Cv2.FillPoly(waterway, [shape], new Scalar(145, 135, 49));
+            check(atlases.Search(waterway, true, true, null).Observation == null, "环形建筑中心的暗青水道不能充当玩家位置");
+            Cv2.FillPoly(waterway, [shape], new Scalar(255, 220, 20));
+            check(IsPosition(atlases.Search(waterway, true, true, null), 300, 260), "同一圆周内的亮青箭身可以定位");
+        }
+        Cv2.Circle(frame, new(246, 156), 48, Scalar.White, 2);
+        Cv2.FillConvexPoly(frame, [new(246, 146), new(255, 164), new(237, 164)], new Scalar(255, 220, 20));
+        var start = atlases.Search(frame, true, true, null);
+        check(start.MapId == upper && IsPosition(start, 300, 260), "小尺寸游戏窗从实测圆和地形定位，忽略带圆环的实心青色标记");
+        var seed = start.Observation! with { Location = start.Observation!.Location with { MapId = upper } };
+        Paint(lowerHud);
+        var arrival = atlases.VerifyCurrentFrame(frame, seed, true, () => false);
+        check(arrival?.MapId == lower && IsPosition(arrival, 300, 260), "小地图复核旧位置时仍能确认同坐标的其他楼层");
+
+        // 等亮度的蓝绿色地形。灰度图中只有箭头和圆周，色差保留底图边界。
+        using (var isoluminant = lowerHud.Clone())
+        using (var gray = new Mat())
+        {
+            Cv2.CvtColor(lowerHud, gray, ColorConversionCodes.BGR2GRAY);
+            var values = gray.AsRows<byte>();
+            var pixels = isoluminant.AsRows<Vec3b>();
+            var height = gray.Height;
+            for (var y = 0; y < height; y++)
+            {
+                var row = pixels[y];
+                for (var x = 0; x < row.Length; x++)
+                {
+                    var range = Math.Min((int)values[y][x], 180);
+                    var bright = (byte)(130 + Math.Round(.299 * range));
+                    row[x] = new(bright, bright, (byte)(bright - range));
+                }
+            }
+            Paint(isoluminant);
+            Point[] marker = [new(76, 68), new(82, 83), new(76, 79), new(70, 83)];
+            Cv2.FillPoly(inset, [marker], new Scalar(255, 220, 20));
+            var trials = new List<MapCropComparison>();
+            var first = atlases.Search(frame, true, true, upper, compared: trials.Add);
+            check(first.MapId == lower && IsPosition(first, 300, 260) && trials.Count(t => t.UsedChroma) == 1,
+                "浅雾抹平明暗时只补查一次色差，仍需地形确认楼层与位置");
+            var last = first.Observation! with { Location = first.Observation!.Location with { MapId = lower } };
+            Paint(upperHud);
+            var changed = atlases.VerifyCurrentFrame(frame, last, true, () => false);
+            check(changed?.MapId == upper && IsPosition(changed, 300, 260),
+                "色差定位后传送到相同坐标的另一楼层，复核只采用新画面");
+            Paint(lowerHud);
+        }
+
+        // 用低亮青色填平尾凹口，模拟蓝描边在缩小后和玩家重叠。只有内芯仍带凹口时可以定位。
+        using (var compressed = inset.Clone())
+        {
+            var edge = new Scalar(205, 167, 40);
+            var body = new Scalar(250, 221, 34);
+            Point[] triangle = [new(76, 66), new(84, 84), new(68, 84)];
+            Cv2.FillConvexPoly(compressed, triangle, edge);
+            Cv2.FillPoly(compressed, [new Point[] { new(76, 66), new(84, 84), new(76, 79), new(68, 84) }], body);
+            var result = atlases.Search(compressed, false, false, upper);
+            check(result.MapId == lower && IsPosition(result, 300, 260), "亮色内芯与窄色带的箭尾缺口相符时保留当前地形");
+            Cv2.FillConvexPoly(compressed, triangle, body);
+            check(atlases.Search(compressed, false, false, lower).Observation == null, "两条色带都没有凹口的同色三角形仍拒绝");
+        }
+        using var tracker = new MinimapTracker();
+        var locator = atlases.GetLocator(lower);
+        tracker.AcceptAbsolute(frame, locator, arrival!.Observation!, 0);
+        // 保留全部真实小地图纹理和玩家箭头，只有大地图控件发生变化。
+        void ZoomButton(int y) =>
+            Cv2.Polylines(frame, [new Point[] { new(68, y), new(71, y - 3), new(74, y), new(71, y + 3) }],
+                true, Scalar.All(145));
+        ZoomButton(235);
+        ZoomButton(307);
+        Cv2.Line(frame, new(69, 240), new(69, 302), Scalar.All(98));
+        ZoomButton(271);
+        check(atlases.Search(frame, true, true, upper).MapId == lower, "只有单轨时保留真实游戏小地图的定位");
+        Cv2.Line(frame, new(73, 240), new(73, 302), Scalar.All(88));
+        ZoomButton(271);
+        check(atlases.Search(frame, true, true, upper) is { FailureStage: "full_map", CropCount: 0 }
+            && atlases.VerifyCurrentFrame(frame, seed, true, () => false) == null
+            && MinimapOverlap.Read(frame, region, fullFrame: true) == null,
+            "打开大地图时全局搜索、候选复核和双路相对配准均停止");
+        check(tracker.Locate(frame, locator, true, true, 100, fixedPlayerCenter: true) == null
+            && tracker.MatchState == "full_map" && !tracker.HasFreshReference(100),
+            "整窗已锁定且地形不动时，打开大地图也清除旧位置");
+    }
+
     private static void CheckRotatingAnchor(Mat atlas, Rect region, Action<bool, string> check)
     {
         // 同一处地形只旋转箭头。外接框中心会随箭尖摆动，测试输出的实际定位锚点。
@@ -484,7 +595,16 @@ internal static class MultiMapChecks
         Cv2.CvtColor(terrain, gray, ColorConversionCodes.BGR2GRAY);
         Cv2.Resize(gray, gray, new(360, 360));
         Cv2.CvtColor(gray, image, ColorConversionCodes.GRAY2BGR);
+        using (var inner = new Mat())
+        {
+            Cv2.Resize(image, inner, new(258, 258), interpolation: InterpolationFlags.Area);
+            Cv2.FillPoly(inner, [new Point[] { new(135, 105), new(152, 148), new(135, 138), new(118, 148) }],
+                new Scalar(255, 220, 20));
+            check(MinimapOverlap.Read(inner, new(0, 0, 258, 258))?.View.PlayerPixel is { } adjusted
+                && Math.Abs(adjusted.X - 135) < 1, "箭翼占满上限像素时仍从建筑内圈圆心校正到箭心");
+        }
         var worst = 0d;
+        var smallWorst = 0d;
         for (var degrees = 0; degrees < 360; degrees += 15)
         {
             var a = degrees * Math.PI / 180;
@@ -495,8 +615,18 @@ internal static class MultiMapChecks
             var view = MinimapOverlap.Read(hud, new(0, 0, hud.Width, hud.Height));
             if (view?.View.PlayerPixel is not { } p) throw new Exception($"放大箭心丢失，角度 {degrees}");
             worst = Math.Max(worst, Math.Sqrt(Math.Pow(p.X - 180, 2) + Math.Pow(p.Y - 180, 2)));
+            foreach (var side in new[] { 152, 228 })
+            {
+                using var compact = new Mat();
+                Cv2.Resize(hud, compact, new(side, side), interpolation: InterpolationFlags.Area);
+                var small = MinimapOverlap.Read(compact, new(0, 0, side, side));
+                if (small?.View.PlayerPixel is not { } center) throw new Exception($"小尺寸箭心丢失，宽 {side}，角度 {degrees}");
+                var expected = 180.5 * side / hud.Width - .5;
+                smallWorst = Math.Max(smallWorst, Math.Sqrt(Math.Pow(center.X - expected, 2) + Math.Pow(center.Y - expected, 2)));
+            }
         }
         check(worst < 2, $"放大 HUD 原地转向 24 个角度，最大箭心偏差 {worst:0.00} 像素");
+        check(smallWorst < 2, $"两档小尺寸 HUD 各旋转 24 个角度，最大箭心偏差 {smallWorst:0.00} 像素");
         check(MinimapOverlap.Read(image, new(0, 0, 360, 360)) == null, "放大地形移除箭头后没有相对定位锚点");
         var rejected = 0;
         for (var degrees = 0; degrees < 360; degrees += 15)
@@ -511,6 +641,40 @@ internal static class MultiMapChecks
             if (MinimapOverlap.Read(small, new(0, 0, 152, 152)) == null) rejected++;
         }
         check(rejected == 24, $"缩小的实心三角不能替代玩家箭头，拒绝 {rejected}/24 个角度");
+    }
+
+    private static void CheckMotionReference(string directory, Mat upper, Mat lower, Rect area, Action<bool, string> check)
+    {
+        // 两段相同的地形都在邻域内，单个描述子的最近邻不足以区分它们。
+        // 已锁定后用本帧位移找到搜索范围，必须有新的分散地标才能更新绝对参考。
+        using var tile = new Mat(upper, area);
+        using var repeated = new Mat(area.Height, 2 * area.Width, tile.Type());
+        using (var first = new Mat(repeated, new Rect(0, 0, area.Width, area.Height))) tile.CopyTo(first);
+        using (var second = new Mat(repeated, new Rect(area.Width, 0, area.Width, area.Height))) tile.CopyTo(second);
+        Cv2.ImWrite(Path.Combine(directory, "repeat.png"), repeated);
+        var map = MapAtlasSet.BuildAssets(directory,
+            [new("twins", "重复地形", 0, 0, null, null, "repeat.png")], default).Single();
+        using var locator = new MapLocator(directory, map);
+        using var tracker = new MinimapTracker();
+        var cut = new Rect(44, 44, 152, 152);
+        using var start = Hud(upper, area);
+        using var next = Hud(upper, new Rect(area.X + 5, area.Y + 3, area.Width, area.Height));
+        using var unrelated = Hud(lower, area);
+        using var a = new Mat(start, cut);
+        using var b = new Mat(next, cut);
+        using var c = new Mat(unrelated, cut);
+        var seed = new MinimapObservation(new(0, 0, cut.Width, cut.Height), new(1, 0, cut.X, cut.Y, cut.Width, cut.Height, 1)
+            { PlayerPixel = new(76, 76), MapId = map.Id });
+        tracker.AcceptAbsolute(a, locator, seed, 100);
+        var found = tracker.LocateCropped(b, locator, 1650, allowGlobalSearch: false);
+        check(found != null && tracker.Diagnostics.VerifiedMotion && tracker.Diagnostics.GlobalMatchMs == 0
+            && Math.Abs(found.Location.Position.X - 125) < 2 && Math.Abs(found.Location.Position.Y - 123) < 2,
+            "重复地标仍由当帧位移引导局部复核，按移动后的位置更新绝对参考");
+        var fresh = tracker.LocateCropped(b, locator, 2700, allowGlobalSearch: false);
+        check(fresh != null && tracker.Diagnostics.ReferenceAgeMs == 1050,
+            "复核成功的新参考在最初的绝对定位过期后仍可独立跟踪");
+        check(tracker.LocateCropped(c, locator, 3200, allowGlobalSearch: false) == null && !tracker.Diagnostics.VerifiedMotion,
+            "相同箭心但地形已经改变时不沿用上次位移");
     }
 
     private static Mat Terrain(int seed)

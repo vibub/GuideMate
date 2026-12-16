@@ -10,6 +10,7 @@ public readonly record struct MapMatchDiagnostics(double MatchMs, double LockWai
 {
     internal string? FailureStage { get; init; }
     internal bool UsedEnlargement { get; init; }
+    internal bool VerifiedMotion { get; init; }
 }
 
 /// <summary>北向地图定位。仅使用图像；不读取游戏内存。</summary>
@@ -184,7 +185,7 @@ public sealed class MapLocator : IDisposable
 
     internal static MapLocation? LocateCropped(Mat image, MapLocator? local, MapLocator? global,
         out MapMatchDiagnostics localTiming, out MapMatchDiagnostics globalTiming, bool requirePlayerArrow = false,
-        MapPoint? playerPixel = null, bool retrySmall = false)
+        MapPoint? playerPixel = null, bool retrySmall = false, MapLocation? trackedPose = null)
     {
         localTiming = globalTiming = default;
         if (image.Empty() || local == null && global == null) return null;
@@ -210,7 +211,7 @@ public sealed class MapLocator : IDisposable
 
         if (nativeSize)
         {
-            var location = MatchCrop(image, playerPixel, local, global, out localTiming, out globalTiming, 1);
+            var location = MatchCrop(image, playerPixel, local, global, out localTiming, out globalTiming, 1, trackedPose);
             if (location != null || !canEnlarge) return location;
         }
         var enlarged = MatchCrop(image, playerPixel, local, global, out var enlargedLocal, out var enlargedGlobal, 2);
@@ -251,15 +252,15 @@ public sealed class MapLocator : IDisposable
     }
 
     private static MapLocation? MatchCrop(Mat image, MapPoint? player, MapLocator? local, MapLocator? global,
-        out MapMatchDiagnostics localTiming, out MapMatchDiagnostics globalTiming, int scale)
+        out MapMatchDiagnostics localTiming, out MapMatchDiagnostics globalTiming, int scale, MapLocation? trackedPose = null)
     {
         var started = Stopwatch.GetTimestamp();
-        using var query = new Query(image, player, scale);
+        using var query = new Query(image, player, scale, prepareBoth: trackedPose != null);
         var extractionMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         localTiming = globalTiming = default;
         if (local != null)
         {
-            var hit = local.Locate(query, out localTiming);
+            var hit = local.Locate(query, out localTiming, trackedPose);
             localTiming = localTiming with { MatchMs = localTiming.MatchMs + extractionMs, UsedEnlargement = scale > 1 };
             if (hit is { } found) return found.Location;
         }
@@ -277,13 +278,15 @@ public sealed class MapLocator : IDisposable
         new(first.MatchMs + second.MatchMs, first.LockWaitMs + second.LockWaitMs)
         {
             FailureStage = second.FailureStage ?? first.FailureStage,
-            UsedEnlargement = first.UsedEnlargement || second.UsedEnlargement
+            UsedEnlargement = first.UsedEnlargement || second.UsedEnlargement,
+            VerifiedMotion = first.VerifiedMotion || second.VerifiedMotion
         };
 
-    internal GeometricMatch? Locate(Query query, out MapMatchDiagnostics diagnostics)
+    internal GeometricMatch? Locate(Query query, out MapMatchDiagnostics diagnostics, MapLocation? trackedPose = null)
     {
         var started = Stopwatch.GetTimestamp();
         double lockWaitMs = 0;
+        var verifiedMotion = false;
         try
         {
             var neighborCount = query.RecoverTerrain && Math.Min(query.Size.Width, query.Size.Height) <= 165 ? 4 : 2;
@@ -310,6 +313,18 @@ public sealed class MapLocator : IDisposable
                 }
             }
 
+            // 小图的近邻描述子容易混淆。已确认的地形位移只给出待查范围，
+            // 不作为内点。至少十个本帧地标重新拟合，并核对箭心、比例和旋转。
+            if (_isNeighborhood && trackedPose != null && VerifyProjectedTerrain(query, trackedPose, []) is { } fix)
+            {
+                var scale = Math.Sqrt(trackedPose.A * trackedPose.A + trackedPose.B * trackedPose.B);
+                var difference = Math.Sqrt(Math.Pow(trackedPose.A - fix.Location.A, 2) + Math.Pow(trackedPose.B - fix.Location.B, 2));
+                if (difference <= scale * .04 && DistanceInImage(trackedPose, fix.Location) <= 3)
+                {
+                    verifiedMotion = true;
+                    return fix;
+                }
+            }
             // 宽松描述子只补查严格原图和遮罩均不能确认的底图。
             return query.RecoverTerrain && !_isNeighborhood
                 ? MatchTerrain(rawNeighbors, query.RawPoints, query.Size, query.PlayerPixel, out _, weak: true)
@@ -319,7 +334,8 @@ public sealed class MapLocator : IDisposable
         }
         finally
         {
-            diagnostics = new(Stopwatch.GetElapsedTime(started).TotalMilliseconds - lockWaitMs, lockWaitMs);
+            diagnostics = new(Stopwatch.GetElapsedTime(started).TotalMilliseconds - lockWaitMs, lockWaitMs)
+                { VerifiedMotion = verifiedMotion };
         }
     }
 
@@ -385,8 +401,9 @@ public sealed class MapLocator : IDisposable
                 if (len < radius * radius * .12) continue;
                 var tx = next.Atlas.X - first.Atlas.X; var ty = next.Atlas.Y - first.Atlas.Y;
                 var a = (double)(tx * dx + ty * dy) / len; var b = (double)(ty * dx - tx * dy) / len;
+                if (a <= 0 || Math.Abs(b) > a * .20) continue;
                 var scale = Math.Sqrt(a * a + b * b);
-                if (a <= 0 || Math.Abs(b) > a * .20 || scale < first.Scale * .72 || scale > first.Scale * 1.4
+                if (scale < first.Scale * .72 || scale > first.Scale * 1.4
                     || scale < next.Scale * .72 || scale > next.Scale * 1.4) continue;
                 var angle = Math.Atan2(b, a);
                 if (Math.Abs(first.Angle - angle) > .25 || Math.Abs(next.Angle - angle) > .25) continue;
@@ -420,7 +437,7 @@ public sealed class MapLocator : IDisposable
                     cells.Add(((int)(p.Image.X * 6 / query.Size.Width), (int)(p.Image.Y * 6 / query.Size.Height)));
                     if (match.Tight) tight++;
                 }
-                if (support.Count < 8 || tight < 6 || cells.Count < 4)
+                if (support.Count < 8 || tight < 6 || cells.Count < 4 || !SeparatedLandmarks(support, radius))
                 {
                     if (proposed is not { Count: < 3 } || support.Count < 4 || tight < 3 || cells.Count < 3
                         || Math.Abs(angle) > .07 || len < radius * radius * .36) continue;
@@ -455,6 +472,29 @@ public sealed class MapLocator : IDisposable
         var ranked = solutions.OrderByDescending(s => s.Support).Take(2).ToArray();
         if (ranked.Length == 0 || ranked.Length > 1 && ranked[1].Support >= ranked[0].Support * .75) return null;
         return new(ranked[0].Pose, ranked[0].Support, true);
+    }
+
+    // 斜线经过插值会出现一串相似的台阶。同一小片的锯齿即使描述子、方向不同，
+    // 也不能代替分散的地标。先检查分布，再用原始像素精修几何。
+    private static bool SeparatedLandmarks(List<Landmark> support, double radius)
+    {
+        Span<Point2f> distinct = stackalloc Point2f[6];
+        var gap = Math.Max(3, radius * .11);
+        var count = 0;
+        foreach (var p in support)
+        {
+            var near = false;
+            foreach (var q in distinct[..count])
+            {
+                var x = p.Image.X - q.X;
+                var y = p.Image.Y - q.Y;
+                if (x * x + y * y < gap * gap) { near = true; break; }
+            }
+            if (near) continue;
+            distinct[count++] = p.Image;
+            if (count == distinct.Length) return true;
+        }
+        return false;
     }
 
     private static bool NearPlayer(Landmark point, MapPoint center, double radius)
@@ -574,20 +614,23 @@ public sealed class MapLocator : IDisposable
         public bool ColorDetail { get; }
 
         public Query(Mat image, MapPoint? playerPixel, int scale = 1, bool enhanceContrast = false,
-            bool recoverTerrain = false, bool prepareBoth = false, bool fineDetail = false)
+            bool recoverTerrain = false, bool prepareBoth = false, bool fineDetail = false, bool useChroma = false)
         {
-            _image = image; Size = image.Size(); PlayerPixel = playerPixel; _scale = scale < 0 ? 1d / -scale : scale;
+            _image = image; Size = image.Size(); PlayerPixel = playerPixel;
             RecoverTerrain = recoverTerrain || scale != 1;
-            ColorDetail = enhanceContrast && scale == 1 && image.Channels() == 3 && Math.Min(image.Width, image.Height) >= 256;
+            ColorDetail = enhanceContrast && scale >= 1 && image.Channels() == 3;
+            useChroma &= ColorDetail;
+            // 只取一次固定宽度，避免在多种放大倍率上重复提取同一片轮廓。
+            _scale = useChroma ? (Size.Width < 96 ? 196d : 256d) / Size.Width : scale < 0 ? 1d / -scale : scale;
             _scaledPlayer = playerPixel is { } player ? new MapPoint(player.X * _scale, player.Y * _scale) : null;
-            _gray = Gray(image);
-            _sift = SIFT.Create(2000, contrastThreshold: scale != 1 || fineDetail ? .025 : .04);
+            _gray = useChroma ? Chroma(image) : Gray(image);
+            _sift = SIFT.Create(2000, contrastThreshold: useChroma ? .02 : scale != 1 || fineDetail ? .025 : .04);
             try
             {
-                if (scale != 1)
+                if (_scale != 1)
                     Cv2.Resize(_gray, _gray, new((int)Math.Round(image.Width * _scale), (int)Math.Round(image.Height * _scale)),
                         interpolation: scale < 0 ? InterpolationFlags.Area : InterpolationFlags.Linear);
-                if (enhanceContrast)
+                if (enhanceContrast && !useChroma)
                 {
                     using var contrast = Cv2.CreateCLAHE(2, new(8, 8));
                     contrast.Apply(_gray, _gray);
@@ -665,8 +708,9 @@ public sealed class MapLocator : IDisposable
             if (ColorDetail)
             {
                 using var adjusted = EnhanceColorDetail(_image);
+                if (_scale != 1) Cv2.Resize(adjusted, adjusted, _gray.Size(), interpolation: InterpolationFlags.Linear);
                 using var sift = SIFT.Create(2000, contrastThreshold: .02);
-                MaskedPoints = Extract(sift, adjusted, _scaledPlayer, icons, Masked);
+                MaskedPoints = NativePoints(Extract(sift, adjusted, _scaledPlayer, icons, Masked));
                 return _hasMask = true;
             }
             if (DenseIcons) RemoveIconContrast(_gray, icons);
@@ -697,6 +741,28 @@ public sealed class MapLocator : IDisposable
                 }
             }
             return _hasMask = true;
+        }
+
+        // 三个通道同时变亮时，最大值与最小值之差仍保留有色地形的边界。
+        // 去图标的另一组描述子仍取自明暗图，两组共用原始坐标和地标去重。
+        private static Mat Chroma(Mat image)
+        {
+            var result = new Mat(image.Size(), MatType.CV_8UC1);
+            var input = image.AsRows<Vec3b>();
+            var output = result.AsRows<byte>();
+            var height = image.Height;
+            for (var y = 0; y < height; y++)
+            {
+                var pixels = input[y]; var row = output[y];
+                for (var x = 0; x < row.Length; x++)
+                {
+                    var pixel = pixels[x];
+                    var high = Math.Max(pixel.Item0, Math.Max(pixel.Item1, pixel.Item2));
+                    var low = Math.Min(pixel.Item0, Math.Min(pixel.Item1, pixel.Item2));
+                    row[x] = (byte)(high - low);
+                }
+            }
+            return result;
         }
 
         // 大幅攻略 HUD 的半透明浅色背景会淹没浅色地标。用局部最暗通道估计三通道
@@ -849,6 +915,18 @@ public sealed class MapLocator : IDisposable
         if (neighbors.Length < 12) return null;
         var radius = Math.Min(size.Width, size.Height) / 2;
         var ratio = weak ? .84 : .70;
+        // 无关楼层往往只有零星近邻。数量连去重前的下限都达不到时，省去排序、分区及拟合。
+        var minimum = weak || local ? 12 : 8;
+        var viable = 0;
+        var strong = 0;
+        foreach (var row in neighbors)
+        {
+            if (row.Length < 2 || row[0].Distance >= ratio * row[1].Distance) continue;
+            viable++;
+            if (weak && row[0].Distance < .70 * row[1].Distance) strong++;
+            if (viable >= minimum && (!weak || strong >= 6)) break;
+        }
+        if (viable < minimum || weak && strong < 6) return null;
         var matches = neighbors.Where(row => row.Length >= 2 && row[0].Distance < ratio * row[1].Distance)
             .OrderBy(row => row[0].Distance)
             .DistinctBy(row => row[0].TrainIdx);
@@ -863,7 +941,7 @@ public sealed class MapLocator : IDisposable
             .SelectMany(group => group.Take(12))
             .Select(row => (Q: points[row[0].QueryIdx].Pt, T: target[row[0].TrainIdx].Pt,
                 Strong: row[0].Distance < .70 * row[1].Distance)).ToArray();
-        if (pairs.Length < (weak || local ? 12 : 8)) return null;
+        if (pairs.Length < minimum) return null;
         var anchors = weak ? Enumerable.Range(0, pairs.Length).Where(i => pairs[i].Strong).ToArray() : null;
         if (anchors is { Length: < 6 }) return null;
 
@@ -874,6 +952,7 @@ public sealed class MapLocator : IDisposable
         var bestCount = 0;
         var alternatives = weak ? new List<(MapPoint Position, int Count)>() : null;
         var random = new Random(431);
+        var maxSlope = Math.Tan(Math.PI / 15);
         for (var attempt = 0; attempt < 400; attempt++)
         {
             var i = anchors == null ? random.Next(pairs.Length) : anchors[random.Next(anchors.Length)];
@@ -883,8 +962,9 @@ public sealed class MapLocator : IDisposable
             if (norm < radius * radius * .15) continue;
             var tx = pairs[j].T.X - pairs[i].T.X; var ty = pairs[j].T.Y - pairs[i].T.Y;
             var a = (dx * tx + dy * ty) / norm; var b = (dx * ty - dy * tx) / norm;
+            if (a <= 0 || Math.Abs(b) > a * maxSlope) continue;
             var scale = Math.Sqrt(a * a + b * b);
-            if (scale < .2 || scale > 12 || Math.Abs(Math.Atan2(b, a)) > Math.PI / 15) continue;
+            if (scale < .2 || scale > 12) continue;
             double shiftX = pairs[i].T.X - a * pairs[i].Q.X + b * pairs[i].Q.Y;
             double shiftY = pairs[i].T.Y - b * pairs[i].Q.X - a * pairs[i].Q.Y;
             var squaredScale = (double)a * a + (double)b * b;

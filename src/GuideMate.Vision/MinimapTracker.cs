@@ -12,6 +12,7 @@ public sealed record MapTrackingDiagnostics(double TemporalMatchMs, double Local
     public string? AbsoluteFailureStage { get; init; }
     public bool UsedEnlargement { get; init; }
     public bool UsedContrastRetry { get; init; }
+    public bool VerifiedMotion { get; init; }
 }
 
 /// <summary>复用已定位区域，以地形块相对绝对定位帧的位移更新坐标，避免逐帧全图搜索和累计漂移。</summary>
@@ -84,7 +85,8 @@ public sealed class MinimapTracker : IDisposable
         {
             LocalFailureState = result == null && referenceAge != null ? MatchState : null,
             AbsoluteFailureStage = global.FailureStage ?? local.FailureStage,
-            UsedEnlargement = global.UsedEnlargement || local.UsedEnlargement
+            UsedEnlargement = global.UsedEnlargement || local.UsedEnlargement,
+            VerifiedMotion = local.VerifiedMotion
         };
         if (result != null) result = WithHeading(frame, result, timestamp);
         TrackingConfidence = result == null ? 0 : UsedTemporalMatch ? _motionConfidence : result.Location.Confidence;
@@ -130,6 +132,13 @@ public sealed class MinimapTracker : IDisposable
         MinimapObservation? tracked = null;
         if (_reference is { } previous)
         {
+            // 已锁定时也不能在大地图的相同地形上延续定位。裁切输入不含左侧控件。
+            if (automatic && MinimapDetector.IsFullMap(frame))
+            {
+                Reset();
+                MatchState = "full_map";
+                return null;
+            }
             using var crop = new Mat(frame, previous.Region);
             var anchor = previous.Location.PlayerPixel ?? new MapPoint(crop.Width / 2d, crop.Height / 2d);
             _arrowRegion = previous.Region;
@@ -173,8 +182,12 @@ public sealed class MinimapTracker : IDisposable
                     var useLocal = _local != null && timestamp - _lastLocalAttempt >= (tracked == null ? 80 : 300);
                     var useGlobal = allowGlobalSearch && tracked == null && timestamp - _lastAttempt >= 300;
                     if (useLocal) _lastLocalAttempt = timestamp;
+                    // 位移只缩小本帧地标核对的范围。参考过期、箭心被遮住或通道明暗变化时
+                    // 不能用这条路径重建参考，交由原有的邻域与跨层搜索处理。
+                    var hint = !allowGlobalSearch && visiblePlayer && !LayerAppearanceChanged && MapLocator.CanEnlarge(crop.Size())
+                        ? tracked?.Location : null;
                     var fix = MapLocator.LocateCropped(crop, useLocal ? _local : null, useGlobal ? locator : null,
-                        out local, out global, playerPixel: currentAnchor, retrySmall: tracked == null);
+                        out local, out global, playerPixel: currentAnchor, retrySmall: tracked == null, trackedPose: hint);
                     if (useGlobal && (fix == null || global != default)) _lastAttempt = timestamp;
                     if (fix != null)
                     {
@@ -242,7 +255,8 @@ public sealed class MinimapTracker : IDisposable
 
     private static Mat TrackingIcons(Mat crop)
     {
-        using var mask = MapIconMask.Create(crop); var scaled = new Mat();
+        using var mask = MapIconMask.Create(crop, maskEdgeLabels: MapLocator.CanEnlarge(crop.Size()));
+        var scaled = new Mat();
         Cv2.Resize(mask, scaled, new(256, 256), interpolation: InterpolationFlags.Nearest); return scaled;
     }
 
@@ -267,8 +281,11 @@ public sealed class MinimapTracker : IDisposable
         var changed = 0;
         var blocks = 0;
         var samples = 0;
-        for (var y = 28; y <= 228; y += 4)
-        for (var x = 28; x <= 228; x += 4)
+        // 同坐标的上下层在中心可能完全重合。向外检查到半径的 7/8，
+        // 覆盖靠近边缘的上下行通道，仍排除最外圈的边框和标字。
+        const int extent = 112;
+        for (var y = 128 - extent; y <= 128 + extent; y += 4)
+        for (var x = 128 - extent; x <= 128 + extent; x += 4)
         {
             var u = x + dx;
             var v = y + dy;
@@ -281,7 +298,7 @@ public sealed class MinimapTracker : IDisposable
                 if ((uint)u >= 256 || (uint)v >= 256) continue;
             }
             static int Radius2(int a, int b) => (a - 128) * (a - 128) + (b - 128) * (b - 128);
-            if (Radius2(x, y) is < 1024 or > 10000 || Radius2(u, v) is < 1024 or > 10000
+            if (Radius2(x, y) is < 1024 or > extent * extent || Radius2(u, v) is < 1024 or > extent * extent
                 || previousMask[y][x] != 0 || mask[v][u] != 0) continue;
             samples++;
             if (Math.Abs(current[v][u] - old[y][x]) <= 28) continue;

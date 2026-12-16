@@ -9,6 +9,7 @@ public sealed partial class MainWindow
     private const int GuideMapFreshnessMs = 1000;
     private const int GameMapFreshnessMs = 500;
     private const int MapFullSearchDelayMs = 900;
+    private const int GuideCropDelayMs = 800;
     private const int MapConfirmationCropTimeoutMs = 1800;
     private sealed class MapLane
     {
@@ -31,6 +32,7 @@ public sealed partial class MainWindow
         public ArrowRegion? CaptureRegion;
         public MapLocation? Position;
         public long Stamp, FailureSince;
+        public long? GuideCropStarted;
         public long? LastSampleStarted;
         public double VideoTime;
         public Drawing.Rectangle MarkerBounds;
@@ -70,6 +72,7 @@ public sealed partial class MainWindow
     private static void ResetMapSearch(MapLane lane)
     {
         lane.Revision++; lane.CaptureRegion = null; lane.Position = null;
+        lane.GuideCropStarted = null;
         lane.Overlap = null;
         lane.NextGuide = null;
         lane.NextGame?.Frame.Dispose();
@@ -200,13 +203,32 @@ public sealed partial class MainWindow
 
     private bool ExpandMapSearch(MapLane lane, ArrowRegion? region, bool automatic, bool requested, long timestamp)
     {
-        if (!automatic || !requested || region == null || lane.SearchingRegion || timestamp - lane.LastExpansion < 2500) return false;
+        if (!automatic || !requested || region == null || lane.SearchingRegion) return false;
+        // 切镜头或缩放后，新箭心可能在原来的选区之外。多图模式重新测量整帧，
+        // 只重置运行时裁切，保留尚未过期的楼层提示以及手动校准。
+        if (_mapAtlasSet != null)
+        {
+            ResetMapSearch(lane);
+            if (!lane.FixedPlayerCenter) lane.GuideInterval = 80;
+            TraceMap(lane.FixedPlayerCenter ? "game_crop_lost" : "guide_crop_lost");
+            return true;
+        }
+        if (timestamp - lane.LastExpansion < 2500) return false;
         var x = Math.Max(0, region.X - region.Width * .35); var y = Math.Max(0, region.Y - region.Height * .35);
         var right = Math.Min(1, region.X + region.Width * 1.35); var bottom = Math.Min(1, region.Y + region.Height * 1.35);
         lane.Revision++; lane.CaptureRegion = new(x, y, right - x, bottom - y);
         lane.SearchingRegion = true; lane.LastExpansion = timestamp; lane.FailureSince = timestamp; lane.LastFrameId = null;
         if (_mapDebug != null) TraceMap("search_expanded", new { lane = ReferenceEquals(lane, _guideMap) ? "guide" : "game", region = lane.CaptureRegion });
         return true;
+    }
+
+    private static bool DeferGuideCrop(MapLane lane, Cv.Size frame, Cv.Rect region, long timestamp)
+    {
+        // 传送或菜单结束后，攻略常短暂露出原尺寸 HUD，再将其放大。
+        // 仅暂缓缩小采集范围，已确认位置照常显示。重复复核不能把计时推迟。
+        if (lane.FixedPlayerCenter || region.Width > frame.Height * .28) return false;
+        lane.GuideCropStarted ??= timestamp;
+        return timestamp - lane.GuideCropStarted.Value is >= 0 and < GuideCropDelayMs;
     }
 
     private static bool ResetMapSearchIfStalled(MapLane lane, long timestamp, bool scenePending, bool automaticCrop)
@@ -267,6 +289,8 @@ public sealed partial class MainWindow
         if (automatic && (capturedRegion == null || lane.SearchingRegion))
         {
             var r = observation.Region;
+            if (guide && _mapAtlasSet != null && capturedRegion == null && DeferGuideCrop(lane, size, r, timestamp))
+                return position;
             var basis = capturedRegion ?? new ArrowRegion(0, 0, 1, 1);
             lane.CaptureRegion = new(basis.X + (double)r.X / size.Width * basis.Width, basis.Y + (double)r.Y / size.Height * basis.Height,
                 (double)r.Width / size.Width * basis.Width, (double)r.Height / size.Height * basis.Height);

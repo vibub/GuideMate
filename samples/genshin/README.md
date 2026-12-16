@@ -127,6 +127,70 @@ python scripts/Score-MapCorpus.py "$r2/validation.jsonl" --manifest $m3 --compar
 python scripts/Score-MapCorpus.py "$r2/validation-game.jsonl" --manifest $m3 --compare "$r2/validation.jsonl"
 ```
 
+## 原生小地图 v4
+
+[原片清单 v4](../../tests/GuideMate.Vision.Specs/Fixtures/map-native-v4.json) 复用 v1 和 v2 的 19 个分集，选取游戏界面保持原比例的 59 个时刻。直接读取本机原片，不需要再下载视频或安装地图。沿用上面 v1、v2 的变量和独立测试缓存。
+
+```powershell
+$m4 = 'tests/GuideMate.Vision.Specs/Fixtures/map-native-v4.json'
+$f4 = "$l/native"
+python scripts/Prepare-MapCorpus.py --manifest $m4 --media "$c/media" "$l/media" --output $f4
+& $v --map-corpus "$f4/frames.json" "$l/profile" single > "$r2/native-guide.jsonl"
+& $v --map-corpus "$f4/frames.json" "$l/profile" game > "$r2/native-game.jsonl"
+& $w --map-sequences "$f4/sequences.json" "$l/profile" > "$r2/native-route-guide.jsonl"
+& $w --map-sequences "$f4/sequences.json" "$l/profile" --game-age > "$r2/native-route-game.jsonl"
+& $w --map-sequences "$f4/teleports.json" "$l/profile" --game-age > "$r2/native-teleports.jsonl"
+& $w --map-sequences "$f4/zoom.json" "$l/profile" > "$r2/native-zoom.jsonl"
+$motion4 = "$l/native-motion"
+python scripts/Prepare-MapCorpus.py --manifest $m4 --media "$c/media" "$l/media" --output $motion4 --moving-teleports
+& $w --map-sequences "$motion4/teleports-moving.json" "$l/profile" --game-age > "$r2/native-moving.jsonl"
+python scripts/Score-MapCorpus.py "$r2/native-guide.jsonl" --manifest $m4 --sequences "$r2/native-route-guide.jsonl" --zoom "$r2/native-zoom.jsonl"
+python scripts/Score-MapCorpus.py "$r2/native-game.jsonl" --manifest $m4 --sequences "$r2/native-route-game.jsonl" --teleports "$r2/native-teleports.jsonl" --moving-teleports "$r2/native-moving.jsonl"
+```
+
+`nativeHud` 分别列出地图命中、在显示时限内命中、坐标误差不超过 8 个小地图像素，以及同时满足两项条件的数量。单帧计时只有识别阶段。连续回放保留逐帧 PNG 摘要，用 `referencePoses` 中独立测得的底图坐标和比例复算误差。缺少参考的时刻不计入正确数。
+
+固定传送测试使用 10 张不同地图的截图。移动测试另选 11 个地点，每处读取落地后 0、100、200、300 和 1000 ms 的五张原片，按清单中的地形位移核对落点。每个方向从空历史开始，起点锁定后切到目标图。游戏入口只在原片尺寸实际改变时执行窗体重置，记录 `resized`。同尺寸切换不清历史，不能根据文件名或预期楼层判定传送。
+
+缩放测试按 `zoomPairs` 复用 v1 的放大画面和 v4 的原尺寸画面，生成双向切换的攻略回放。使用固定媒体时钟，分别测试直接切换和切换前一帧插黑。评分核对每帧摘要、地图和选区宽度。重新显示的位置必须落在新尺寸的小地图上，切换首帧直接显示也判为错误。传送与缩放均为原片人工拼接。
+
+## 新时刻复核 v5
+
+[复核清单 v5](../../tests/GuideMate.Vision.Specs/Fixtures/map-transfer-v5.json) 复用 37 个分集，在前四版采样时刻和连续区间以外另取 145 张原片。首次运行识别前已固定 116 张带地图和坐标参考的正例、8 张负例和 21 张未评分画面。后续利用其中两张修正了箭心，因此复测结果只表示这些画面的回归表现。
+
+```powershell
+$m5 = 'tests/GuideMate.Vision.Specs/Fixtures/map-transfer-v5.json'
+$f5 = "$l/transfer"
+python scripts/Prepare-MapCorpus.py --manifest $m5 --media "$c/media" "$l/media" --output $f5
+foreach ($mode in 'single','game') {
+    & $v --map-corpus "$f5/frames.json" "$l/profile" $mode > "$r2/transfer-$mode.jsonl"
+    python scripts/Score-MapCorpus.py "$r2/transfer-$mode.jsonl" --manifest $m5
+}
+```
+
+`transfer` 按地图和楼层统计，`transferHud` 另列位置误差与图龄。地图正确但位置偏离超过 8 个小地图像素的画面列入 `outliers`。未评分画面即使输出位置也不计入正确数，输出数量见 `unscoredOutputs`。复核前后版本时传入 `--compare`，两份日志使用相同的原图和入口。
+
+## 模拟窗口尺寸和双路耗时
+
+用 v1 至 v3 原片额外测试窗口缩放。将完整视频帧等比缩到模拟窗口宽高的 40%，放在灰底左上角。720p 时左、上偏移分别是 42 和 16 像素，其他高度按比例变化。识别程序自行寻找箭心和圆周。部分原来就很小的 HUD 会缩到约 55 像素。v4 直接测原片，避免重复缩小。
+
+```powershell
+foreach ($h in 720,1080,1440) {
+    & $v --map-corpus "$c/frames.json" "$l/profile" "hud-$h" > "$r2/hud-${h}-v1.jsonl"
+    & $v --map-corpus "$l/frames.json" "$l/profile" "hud-$h" > "$r2/hud-${h}-v2.jsonl"
+    & $v --map-corpus "$f3/frames.json" "$l/profile" "hud-$h" > "$r2/hud-${h}-v3.jsonl"
+    foreach ($i in 1..3) {
+        & $v --map-corpus "$c/dual.json" "$l/profile" "dual-hud-$h" > "$r2/dual-${h}-$i.jsonl"
+    }
+    & $w --map-sequences "$motion/teleports-moving.json" "$l/profile" --game-age "hud-$h" > "$r2/moving-$h.jsonl"
+    python scripts/Score-MapCorpus.py "$r2/hud-${h}-v1.jsonl" --dual "$r2/dual-${h}-1.jsonl" "$r2/dual-${h}-2.jsonl" "$r2/dual-${h}-3.jsonl"
+    python scripts/Score-MapCorpus.py "$r2/hud-${h}-v2.jsonl" --manifest $m --moving-teleports "$r2/moving-$h.jsonl"
+    python scripts/Score-MapCorpus.py "$r2/hud-${h}-v3.jsonl" --manifest $m3
+}
+```
+
+双路并行时攻略侧读取原片，游戏侧读取模拟窗口。单帧 `hud` 将坐标偏差换算成模拟窗口中的小地图像素。传送测试沿用更严格的原片像素门槛，方便跨尺寸比较。日志中 `UsedChroma` 表示该轮用色差和去图标后的明暗共同检索。评分器按清单重算命中，混用窗口高度、过期位置、漏行或重复帧均会导致校验失败。对照其他构建时保留相同的回放入口、清单与分层索引，在对应评分命令后追加 `--compare` 和同一尺寸的单帧日志路径。
+
 ## 缺底图时的相对位置
 
 已有早期 v1 素材时，先用本地原片生成 `overlap.json`。两套原片均放在各自清单旁边的 `media` 目录中。以下步骤不接触正式用户资料。

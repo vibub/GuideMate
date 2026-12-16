@@ -119,6 +119,28 @@ internal static class MapTrackingChecks
         foreach (var x in new[] { 15, 23 })
             Cv2.Line(autoBlank, new(x, topZoom.Y + 12), new(x, bottomZoom.Y - 12), new Scalar(130, 130, 130));
         Check(MinimapDetector.FindCandidates(autoBlank).Count == 0, "完整大地图缩放条排除青色玩家箭头形成的错误选区");
+        using (var inset = autoBlank.Clone())
+        {
+            using var previousBar = new Mat(inset, new Rect(0, 0, 40, inset.Height));
+            previousBar.SetTo(Scalar.Black);
+            var dim = Scalar.All(145);
+            void Diamond(int y) => Cv2.Polylines(inset, [new Point[] { new(78, y), new(81, y - 3),
+                new(84, y), new(81, y + 3) }], true, dim);
+            Diamond(144);
+            Diamond(207);
+            Cv2.Line(inset, new(79, 149), new(79, 202), Scalar.All(60));
+            Check(MinimapDetector.FindCandidates(inset).Count > 0, "偏移的菱形和单轨不拦截正常小地图");
+            Cv2.Line(inset, new(83, 149), new(83, 202), Scalar.All(27));
+            Check(MinimapDetector.FindCandidates(inset).Count > 0, "对比度不足的双轨不能单独判定大地图");
+            Diamond(164);
+            Check(MinimapDetector.FindCandidates(inset).Count == 0, "小窗缩放条的两端、滑块和暗双轨同时可见时拒绝大地图");
+            using var tracking = new MinimapTracker();
+            Check(tracking.Locate(inset, locator, true, false, 100) == null
+                && tracking.Diagnostics.AbsoluteFailureStage == "full_map", "单图全窗定位也排除偏移的大地图");
+            tracking.AcceptAbsolute(autoBlank, locator, new(new(520, 240, 240, 240), guideFix!), 200);
+            Check(tracking.Locate(inset, locator, true, false, 300) == null
+                && tracking.MatchState == "full_map" && !tracking.HasFreshReference(300), "打开大地图后停止沿用跟踪位置");
+        }
         Check(confirmation.Accept(guideFix) == null && confirmation.Accept(guideFix) != null, "必须连续两帧确认");
         Check(confirmation.Accept(guideFix with { Tx = guideFix.Tx + 500 }) == null, "拒绝单帧远距离跳变");
         Check(confirmation.Accept(null) == null && confirmation.Accept(guideFix) == null, "丢失后必须重新确认");

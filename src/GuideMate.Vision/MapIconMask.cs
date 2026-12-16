@@ -5,7 +5,7 @@ namespace GuideMate.Vision;
 internal static class MapIconMask
 {
     // 只排除小型高亮标记及其边缘，不填补被遮挡的地形，也不把整片浅色山体涂黑。
-    public static Mat Create(Mat image)
+    public static Mat Create(Mat image, bool maskEdgeLabels = false)
     {
         using var hsv = new Mat(); Cv2.CvtColor(image, hsv, ColorConversionCodes.BGR2HSV);
         using var white = new Mat(); using var cyan = new Mat();
@@ -14,13 +14,20 @@ internal static class MapIconMask
         Cv2.BitwiseOr(white, cyan, white);
         Cv2.FindContours(white, out var contours, out _, RetrievalModes.External, ContourApproximationModes.ApproxSimple);
         var result = new Mat(image.Size(), MatType.CV_8UC1, Scalar.Black);
+        var size = image.Size();
+        var side = Math.Min(size.Width, size.Height);
         foreach (var contour in contours)
         {
             var area = Cv2.ContourArea(contour); var box = Cv2.BoundingRect(contour);
-            if (area < 4 || area > image.Width * image.Height * .035 || Math.Max(box.Width, box.Height) > Math.Min(image.Width, image.Height) * .3) continue;
+            // 攻略常在小地图四边压上白色方位字。固定笔画不随地形移动，
+            // 只在跟踪小选区时排除触边的较大标注，内部山地仍沿用小图标限制。
+            var label = maskEdgeLabels && (box.Left == 0 || box.Top == 0 || box.Right == size.Width || box.Bottom == size.Height)
+                && area < size.Width * size.Height * .08 && Math.Max(box.Width, box.Height) < side * .5;
+            if (area < 4 || !label && (area > size.Width * size.Height * .035 || Math.Max(box.Width, box.Height) > side * .3))
+                continue;
             Cv2.DrawContours(result, new[] { contour }, -1, Scalar.White, -1);
         }
-        var padding = Math.Clamp((int)(Math.Min(image.Width, image.Height) * .012), 2, 8);
+        var padding = Math.Clamp((int)(side * .012), 2, 8);
         using var kernel = Cv2.GetStructuringElement(MorphShapes.Ellipse, new(padding * 2 + 1, padding * 2 + 1));
         Cv2.Dilate(result, result, kernel);
         return result;

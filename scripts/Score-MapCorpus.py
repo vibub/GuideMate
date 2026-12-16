@@ -26,7 +26,8 @@ def has_fix(row):
 def check_observation(row, key):
     # 回放程序只有交付坐标时才允许报告楼层。避免仅有待确认 ID 的结果被计为成功。
     position = row["position"]
-    if bool(row["map"]) != (position is not None):
+    if (row["map"] is not None and (not isinstance(row["map"], str) or not row["map"].strip())
+            or bool(row["map"]) != (position is not None)):
         raise ValueError(f"Inconsistent map and position at {key}")
     if position is not None and (not isinstance(position, dict) or any(
             type(position.get(k)) not in (int, float) or not math.isfinite(position[k]) for k in ("X", "Y"))):
@@ -36,9 +37,59 @@ def check_observation(row, key):
 def check_still(row):
     key = row["File"]
     check_observation(row, key)
+    height = row.get("hudHeight")
+    if row.get("lane", "guide") not in ("guide", "game"):
+        raise ValueError(f"Invalid replay lane at {key}")
+    if height is not None and (type(height) is not int or height not in (720, 1080, 1440) or row.get("lane") != "game"):
+        raise ValueError(f"Invalid simulated HUD at {key}")
     if (type(row["ms"]) not in (int, float) or not math.isfinite(row["ms"]) or row["ms"] < 0
             or type(row["expired"]) is not bool or row["ms"] >= 1200 and not row["expired"]):
         raise ValueError(f"Invalid timing or expiration flag at {key}")
+
+
+def sequence_key(row, hud_height):
+    key = row["Bvid"], row["Part"], row["Ms"], row["black"]
+    if (not isinstance(key[0], str) or type(key[1]) is not int or type(key[2]) is not int
+            or type(key[3]) is not bool):
+        raise ValueError(f"Invalid sequence key: {key}")
+    height = row.get("hudHeight")
+    if height != hud_height or height is not None and type(height) is not int:
+        raise ValueError(f"Sequence does not match the HUD mode at {key}")
+    age = row.get("gameAgeMs")
+    if (height is not None or age is not None) and (
+            type(age) is not int or age < 0 or row["map"] and age > 500):
+        raise ValueError(f"Invalid game sample age or stale position at {key}")
+    check_observation(row, key)
+    return key
+
+
+def score_hud(catalog, results, height):
+    # 原片按实际像素计，模拟画面按缩放后的像素计。从固定清单重算，忽略日志中的误差和 correct。
+    age_limit = 500 if next(iter(results.values())).get("lane") == "game" else 1000
+    samples = {f"{c['id']}/{f['ms']:07d}.png": (c, f) for c in catalog["clips"] for f in c["frames"]
+               if f.get("expected")}
+    hits = {k for k, (_, f) in samples.items() if has_fix(results[k]) and results[k]["map"] == f["expected"]}
+    errors = {}
+    for k in sorted(hits):
+        clip, frame = samples[k]
+        if not frame.get("world"):
+            continue
+        pos = results[k]["position"]
+        if (type(frame.get("referenceScale")) not in (int, float) or not math.isfinite(frame["referenceScale"])
+                or frame["referenceScale"] <= 0 or type(clip["height"]) is not int or clip["height"] <= 0):
+            raise ValueError(f"Invalid HUD reference scale: {k}")
+        distance = math.dist(frame["world"], (pos["X"], pos["Y"]))
+        factor = height * .4 / clip["height"] if height else 1
+        errors[k] = distance / frame["referenceScale"] * factor
+    late = {k for k in hits if results[k]["ms"] > age_limit}
+    outliers = {k: round(d, 2) for k, d in errors.items() if d > 8}
+    return dict(positives=len(samples), floorHits=len(hits), displayAgeMs=age_limit,
+                withinDisplayAge=len(hits - late), late=sorted(late),
+                referencePositions=sum(bool(f.get("world")) for _, f in samples.values()),
+                scoredPositions=len(errors), withinEightPixels=len(errors) - len(outliers),
+                withinEightPixelsAndDisplayAge=len(errors.keys() - outliers.keys() - late),
+                medianPixels=percentile(errors.values(), .5), p95Pixels=percentile(errors.values()),
+                maxPixels=round(max(errors.values()), 2) if errors else None, outliers=outliers)
 
 
 def summarize(files, truth, results):
@@ -57,36 +108,60 @@ def summarize(files, truth, results):
                 p95Ms=percentile(results[k]["ms"] for k in files))
 
 
-def score_sequences(path, clips):
+def score_sequences(path, clips, hud_height=None):
     frames = {}
     for clip in clips:
         if not (sequence := clip.get("sequence")):
             continue
         start = sequence["startMs"]
-        for t in range(start, sequence["endMs"] + 1, sequence["stepMs"]):
+        times = range(start, sequence["endMs"] + 1, sequence["stepMs"])
+        for t, digest in zip(times, sequence["pngSha256"], strict=True):
             labels = [r["expected"] for r in sequence.get("expectedRanges", []) if r["startMs"] <= t <= r["endMs"]]
             if len(labels) > 1:
                 raise ValueError(f"Overlapping floor labels: {clip['id']} {t}")
             label = labels[0] if labels else None
+            pose = sequence.get("referencePoses", {}).get(str(t))
+            if "referencePoses" in sequence and label and (not pose or len(pose) != 3
+                    or not all(type(x) in (int, float) and math.isfinite(x) for x in pose) or pose[2] <= 0):
+                raise ValueError(f"Invalid reference pose: {clip['id']} {t}")
             for black in (False, True):
                 key = (clip["bvid"], clip["part"], t, black)
-                frames[key] = (clip["id"], "" if black and t == start + 1000 else label)
+                frames[key] = (clip["id"], "" if black and t == start + 1000 else label, digest,
+                               pose, "referencePoses" in sequence, t - start)
 
     batches = defaultdict(list)
+    timed = None
+    next_capture = {}
     for row in read_rows(path):
-        key = (row["Bvid"], row["Part"], row["Ms"], row["black"])
+        key = sequence_key(row, hud_height)
         if key not in frames:
             raise ValueError(f"Unexpected or duplicate sample in {path}: {key}")
-        check_observation(row, key)
-        name, expected = frames.pop(key)
+        name, expected, digest, pose, pinned, offset = frames.pop(key)
+        if (pinned or row.get("Sha256") is not None) and row.get("Sha256") != digest:
+            raise ValueError(f"Different sequence frame: {key}")
+        has_age = row.get("gameAgeMs") is not None
+        if timed is not None and has_age != timed:
+            raise ValueError(f"Mixed timed and untimed sequences in {path}")
+        timed = has_age
+        if timed:
+            stream = name, row["black"]
+            stamp = row.get("sampleMs")
+            if type(stamp) is not int or stamp < max(offset, next_capture.get(stream, 0)):
+                raise ValueError(f"Invalid game sample time: {key}")
+            next_capture[stream] = stamp + max(80, row["gameAgeMs"])
+        if row.get("resized", False) is not False:
+            raise ValueError(f"Unexpected window reset in a single clip: {key}")
+        error = None
+        if pose and expected and expected == row["map"]:
+            error = math.dist(pose[:2], (row["position"]["X"], row["position"]["Y"])) / pose[2]
         mode = "insertedBlack" if row["black"] else "original"
-        batches[mode].append((name, row["Ms"], expected, row["map"], row.get("state")))
+        batches[mode].append((name, row["Ms"], expected, row["map"], row.get("state"), error))
     if frames or not batches:
         raise ValueError(f"Incomplete replay in {path}.")
 
     def summary(batch):
         missed = [r for r in batch if r[2] and not r[3]]
-        return dict(inputs=len(batch), outputs=sum(bool(r[3]) for r in batch),
+        result = dict(inputs=len(batch), outputs=sum(bool(r[3]) for r in batch),
                     positives=sum(bool(r[2]) for r in batch),
                     hits=sum(bool(r[2]) and r[2] == r[3] for r in batch),
                     negatives=sum(r[2] == "" for r in batch),
@@ -96,6 +171,13 @@ def score_sequences(path, clips):
                     wrong=[r[:4] for r in batch if r[2] is not None and r[3] and r[2] != r[3]],
                     missed=[f"{r[0]}/{r[1]}" for r in missed],
                     missedStates=Counter(r[4] or "unknown" for r in missed))
+        errors = [r[5] for r in batch if r[5] is not None]
+        if errors:
+            result["positions"] = dict(scored=len(errors), withinEightPixels=sum(d <= 8 for d in errors),
+                                       medianPixels=percentile(errors, .5), p95Pixels=percentile(errors),
+                                       maxPixels=round(max(errors), 2),
+                                       outliers=[f"{r[0]}/{r[1]}" for r in batch if r[5] is not None and r[5] > 8])
+        return result
 
     report = {}
     for mode, batch in batches.items():
@@ -107,23 +189,82 @@ def score_sequences(path, clips):
     return report
 
 
+def score_zoom(path, catalog):
+    # 即使同一层前后两张图很像，也要锁定正确大小的新选区才能计作恢复。
+    original = json.loads((FIXTURES / "map-corpus-v1.json").read_text(encoding="utf-8"))
+    sources = [{f"{c['id']}/{f['ms']:07d}.png": (c["height"], f)
+                for c in spec["clips"] for f in c["frames"]} for spec in (catalog, original)]
+    rows = {}
+    for row in read_rows(path):
+        key = sequence_key(row, None)
+        if key in rows or row.get("gameAgeMs") is not None or row.get("resized", False) is not False:
+            raise ValueError(f"Duplicate or non-guide resize frame: {key}")
+        rows[key] = row
+    report = {}
+    for black in (False, True):
+        delays, failed = [], []
+        wrong = 0
+        for i, (small, large) in enumerate(catalog["zoomPairs"]):
+            if sources[0][small][0] != sources[1][large][0]:
+                raise ValueError("Zoom replays must preserve the video dimensions.")
+            for part in (1, 2):
+                first = None
+                locked = error = False
+                for ms in (0, 100, 200, 1000, *range(1100, 3000, 100)):
+                    key = (f"resize-{i}", part, ms, black)
+                    row = rows.pop(key, None)
+                    expanded = (part == 1) == (ms >= 1100)
+                    file = large if expanded else small
+                    height, ref = sources[int(expanded)][file]
+                    if (not row or type(row.get("sampleMs")) is not int or row["Ms"] != row["sampleMs"] or row["File"] != file
+                            or row["Sha256"] != ref["pngSha256"] or not ref.get("expected")):
+                        raise ValueError(f"Missing or different zoom frame: {key}")
+                    width = row.get("regionWidth")
+                    if row["map"] and (type(width) is not int or not 0 < width <= height):
+                        raise ValueError(f"Missing zoom crop: {key}")
+                    valid = (row["map"] == ref["expected"] and (width > height * .30) == expanded
+                             and not (black and ms == 1000))
+                    if row["map"] and (not valid or ms in (0, 1100)):
+                        wrong += 1
+                        error = True
+                    if ms == 200:
+                        locked = valid
+                    if ms >= 1100 and valid and first is None:
+                        first = ms - 1100
+                if locked and valid and first is not None and not error:
+                    delays.append(first)
+                else:
+                    failed.append(f"resize-{i}/{part}")
+        report["insertedBlack" if black else "original"] = dict(
+            recovered=len(delays), wrongFrames=wrong, failed=failed,
+            firstFrameP50Ms=percentile(delays, .5), firstFrameP95Ms=percentile(delays))
+    if rows or not catalog["zoomPairs"]:
+        raise ValueError(f"Unexpected zoom samples in {path}")
+    return report
+
+
 def teleport_pairs(catalog, moving=False):
     probes = catalog["teleportProbes"]
-    frames = {f"{c['id']}/{f['ms']:07d}.png": f for c in catalog["clips"] for f in c["frames"]}
+    if moving:
+        probes = catalog.get("movingTeleportProbes", probes)
+        if set(catalog["teleportMotion"]) != set(probes):
+            raise ValueError("Motion samples must cover each pinned teleport location.")
+    frames = {f"{c['id']}/{f['ms']:07d}.png": (c, f) for c in catalog["clips"] for f in c["frames"]}
     if len(probes) < 2 or len(set(probes)) != len(probes):
         raise ValueError("Invalid teleport probe list.")
     samples = []
     for file in probes:
-        f = frames[file]
+        clip, f = frames[file]
         if not f.get("expected") or len(f["world"]) != 2 or not 0 < f["referenceScale"] <= 16:
             raise ValueError(f"Missing teleport reference for {file}")
-        sample = dict(file=file, layer=f["expected"], world=f["world"], scale=f["referenceScale"])
+        sample = dict(file=file, layer=f["expected"], world=f["world"], scale=f["referenceScale"],
+                      size=(clip["width"], clip["height"]), sha256=f["pngSha256"])
         if moving:
             motion = {0: dict(terrainShift=[0, 0], pngSha256=f["pngSha256"])}
             for dt in (100, 200, 300, 1000):
                 step = catalog["teleportMotion"][file][str(dt)]
                 shift = step["terrainShift"]
-                if len(shift) != 2 or not all(math.isfinite(x) for x in shift):
+                if len(shift) != 2 or not all(type(x) in (int, float) and math.isfinite(x) for x in shift):
                     raise ValueError(f"Invalid terrain displacement for {file} at {dt}")
                 motion[dt] = step
             if len({item["pngSha256"] for item in motion.values()}) != len(motion):
@@ -133,14 +274,13 @@ def teleport_pairs(catalog, moving=False):
     return [dict(a=a, b=b) for a, b in itertools.combinations(samples, 2)]
 
 
-def score_switches(path, pairs, prefix="switch"):
+def score_switches(path, pairs, prefix="switch", hud_height=None):
     # 直接用固定的层号和回放时钟评分，旧版回放没有 expected 字段也可复算。
     rows = {}
     for row in read_rows(path):
-        key = row["Bvid"], row["Part"], row["Ms"], row["black"]
+        key = sequence_key(row, hud_height)
         if key in rows:
             raise ValueError(f"Duplicate switch sample: {key}")
-        check_observation(row, key)
         rows[key] = row
     timed = any(row.get("gameAgeMs") is not None for row in rows.values())
     moving = prefix == "moving"
@@ -164,6 +304,7 @@ def score_switches(path, pairs, prefix="switch"):
                 early = False
                 locked = False
                 settled = False
+                resize = timed and hud_height is None and pair[source].get("size") != pair[target].get("size")
                 for ms in times:
                     sample = (route, part, ms, black)
                     row = rows.pop(sample, None)
@@ -171,14 +312,19 @@ def score_switches(path, pairs, prefix="switch"):
                         raise ValueError(f"Missing switch sample in {path}: {sample}")
                     if timed:
                         age, stamp = row.get("gameAgeMs"), row.get("sampleMs")
-                        if (type(age) is not int or type(stamp) is not int or age < 0
-                                or stamp < max(next_sample, ms) or row["map"] and age > 500):
+                        if type(age) is not int or type(stamp) is not int or stamp < max(next_sample, ms):
                             raise ValueError(f"Invalid game sample time or stale position: {sample}")
                         next_sample = stamp + max(80, age)
                         ages.append(age)
                         if ms == 1100:
                             target_start = stamp
                     destination = pair[source if ms <= 1000 else target]
+                    # 老版本没有 resized 字段，只有确实应当重置的跨分辨率落点必须显式报告。
+                    reset = row.get("resized", False)
+                    if type(reset) is not bool or reset != (resize and ms == 1100):
+                        raise ValueError(f"Unexpected window reset: {sample}")
+                    if not moving and destination.get("sha256") and row.get("Sha256") != destination["sha256"]:
+                        raise ValueError(f"Different teleport frame: {sample}")
                     expected = destination["layer"]
                     world = destination.get("world")
                     if moving:
@@ -221,6 +367,8 @@ def score_switches(path, pairs, prefix="switch"):
                             # 从实际送入第一张目标截图，到首次正确位置交付，含后续帧处理时间。
                             confirmations.append(stamp + age - target_start)
                 results["attempts"] += 1
+                if resize:
+                    results["resizedRoutes"] = results.get("resizedRoutes", 0) + 1
                 if wrong:
                     results["wrongRoutes"].append(key)
                 if not locked:
@@ -342,6 +490,7 @@ def main():
                         help="Use the synthetic layer probe centers instead of video stills")
     parser.add_argument("--dual", type=Path, nargs="+")
     parser.add_argument("--sequences", type=Path, help="Check original and black-frame continuous replay JSONL")
+    parser.add_argument("--zoom", type=Path, help="Check guide transitions between native and magnified minimaps")
     parser.add_argument("--switches", type=Path, help="Check both directions of every same-position layer switch")
     parser.add_argument("--teleports", type=Path, help="Check every pair of video locations, including same-map jumps")
     parser.add_argument("--moving-teleports", type=Path, help="Check different original frames before and after landing")
@@ -379,6 +528,8 @@ def main():
         rows = read_rows(path)
         for row in rows:
             check_still(row)
+        if len({(r.get("hudHeight"), r.get("lane", "guide")) for r in rows}) != 1:
+            raise ValueError(f"Mixed or missing replay lanes or HUD heights in {path}")
         if args.probes == "insets":
             index = {f"{r['Group']}:{r['Split']}": r for r in rows}
         else:
@@ -388,10 +539,16 @@ def main():
         return index
 
     current = replay(args.single)
+    height = next(iter(current.values())).get("hudHeight")
+    if height and (args.probes or args.switches or args.overlap or args.overlap_replay or args.zoom):
+        raise ValueError("Synthetic layers, overlap and zoom use separate replays with their own image scales.")
     versions = {}
     if args.compare:
         versions["baseline"] = replay(args.compare)
-    elif args.manifest.name == "map-corpus-v1.json":
+        baseline_row = next(iter(versions["baseline"].values()))
+        if baseline_row.get("hudHeight") != height:
+            raise ValueError("Replay and baseline must use the same simulated HUD height or both use original frames.")
+    elif not height and args.manifest.name == "map-corpus-v1.json":
         frozen = json.loads((FIXTURES / "map-corpus-v1-baseline.json").read_text(encoding="utf-8"))["frames"]
         if frozen.keys() != truth.keys():
             raise ValueError("The frozen baseline does not match the manifest.")
@@ -401,14 +558,26 @@ def main():
               for name, keys in splits.items()}
     if len(splits) > 1:
         report["overall"] = {version: summarize(truth, truth, data) for version, data in versions.items()}
+    if args.compare:
+        # 支持已有的同一原片攻略入口与游戏入口对照，单个日志内不能混用。
+        report["lanes"] = {name: next(iter(data.values())).get("lane", "guide") for name, data in versions.items()}
+    if height:
+        report["hudHeight"] = height
+        report["hud"] = {version: score_hud(catalog, data, height) for version, data in versions.items()}
+    elif not args.probes and "native" in splits:
+        report["nativeHud"] = {version: score_hud(catalog, data, None) for version, data in versions.items()}
+    elif not args.probes and "transfer" in splits:
+        report["transferHud"] = {version: score_hud(catalog, data, None) for version, data in versions.items()}
     if args.sequences:
-        report["sequences"] = score_sequences(args.sequences, catalog["clips"])
+        report["sequences"] = score_sequences(args.sequences, catalog["clips"], height)
+    if args.zoom:
+        report["zoom"] = score_zoom(args.zoom, catalog)
     if args.switches:
-        report["switches"] = score_switches(args.switches, catalog["switchProbes"])
+        report["switches"] = score_switches(args.switches, catalog["switchProbes"], hud_height=height)
     if args.teleports:
-        report["teleports"] = score_switches(args.teleports, teleport_pairs(catalog), "teleport")
+        report["teleports"] = score_switches(args.teleports, teleport_pairs(catalog), "teleport", height)
     if args.moving_teleports:
-        report["movingTeleports"] = score_switches(args.moving_teleports, teleport_pairs(catalog, moving=True), "moving")
+        report["movingTeleports"] = score_switches(args.moving_teleports, teleport_pairs(catalog, moving=True), "moving", height)
     if args.overlap:
         report["overlap"] = score_overlap(args.overlap, catalog)
     if args.overlap_replay:
@@ -441,6 +610,8 @@ def main():
                 raise ValueError(f"Unexpected number of samples in {path}")
             for row in pair:
                 check_still(row)
+                if row.get("hudHeight") != (height if row["lane"] == "game" else None):
+                    raise ValueError(f"Dual replay does not match the single-lane HUD height in {path}")
             for lane in ("guide", "game"):
                 batch = [r for r in pair if r["lane"] == lane]
                 if [r["File"] for r in batch] != keys:

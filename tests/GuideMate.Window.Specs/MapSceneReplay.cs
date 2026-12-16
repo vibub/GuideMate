@@ -47,7 +47,7 @@ internal static class MapSceneReplay
                 throw new InvalidDataException("延时截图与清单不符：" + probe.File);
             using var later = Cv2.ImDecode(png, ImreadModes.Color);
             using var game = new Mat(720, 1280, MatType.CV_8UC3, Scalar.All(60));
-            using var inset = new Mat(game, new Rect(42, 16, 512, 288));
+            using var inset = new Mat(game, MapHudSimulation.Inset(game.Height));
             using var blank = new Mat(game.Size(), MatType.CV_8UC3, Scalar.Black);
             var lanes = new[] { Activator.CreateInstance(laneType, true)!, Activator.CreateInstance(laneType, true)! };
             foreach (var lane in lanes) laneType.GetField("LiveCapture")!.SetValue(lane, true);
@@ -153,7 +153,8 @@ internal static class MapSceneReplay
         }
     }
 
-    public static void Run(string manifest, string profile, bool withoutHistory = false, bool gameAge = false)
+    public static void Run(string manifest, string profile, bool withoutHistory = false, bool gameAge = false,
+        int? hudHeight = null)
     {
         var frames = JsonSerializer.Deserialize<Frame[]>(File.ReadAllText(manifest),
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
@@ -168,6 +169,9 @@ internal static class MapSceneReplay
         var delivery = main.GetMethod("CheckMapDeliveryAge", methods)!;
         var pending = main.GetMethod("HasPendingMapSample", methods)!;
         var reset = main.GetMethod("ResetMapLane", methods)!;
+        var resetSearch = main.GetMethod("ResetMapSearch", methods)!;
+        var resetIfStalled = main.GetMethod("ResetMapSearchIfStalled", methods)!;
+        var deferCrop = main.GetMethod("DeferGuideCrop", methods)!;
         var lifetime = (int)main.GetField("GameMapFreshnessMs", methods)!.GetRawConstantValue()!;
         var revision = type.GetField("Revision")!;
         var root = Path.GetDirectoryName(Path.GetFullPath(manifest))!;
@@ -184,12 +188,24 @@ internal static class MapSceneReplay
                 var nextCapture = clock;
                 var first = route.Min(f => f.Ms);
                 Rect? region = null;
+                OpenCvSharp.Size? windowSize = null;
                 try
                 {
                     var history = type.GetField("Evidence")?.GetValue(lane) as MapEvidenceWindow;
                     foreach (var f in route.OrderBy(f => f.Ms))
                     {
-                        using var full = ReadFrame(root, f.File, f.Sha256);
+                        using var source = ReadFrame(root, f.File, f.Sha256);
+                        using var simulated = hudHeight is int height ? MapHudSimulation.Create(source, height) : null;
+                        var full = simulated ?? source;
+                        // 游戏窗口尺寸变化时，正式入口 MapContextReady 会使旧裁切和历史失效。
+                        // 同尺寸的跨图传送保持跟踪状态，不能按文件或预期楼层主动重置。
+                        var resized = gameAge && windowSize != null && windowSize != full.Size();
+                        if (resized)
+                        {
+                            reset.Invoke(null, [lane]);
+                            region = null;
+                        }
+                        windowSize = full.Size();
                         var blank = black && f.Ms == first + 1000;
                         if (blank) full.SetTo(Scalar.Black);
                         using var cropped = region is { } r ? new Mat(full, r) : null;
@@ -221,12 +237,33 @@ internal static class MapSceneReplay
                         var expected = blank ? "" : f.Expected;
                         if (obs != null && expected != null && obs.Location.MapId != expected)
                             throw new InvalidDataException($"{f.File} 预期 {expected}，实际显示 {obs.Location.MapId}");
-                        if (obs != null) region ??= obs.Region;
-                        else if ((bool)state.GetProperty("WidenSearch")!.GetValue(result)!) region = null;
+                        // 复用正式入口的攻略裁切等待与失锁计时。仅同一来源重搜时保留短时楼层提示。
+                        if (obs != null)
+                        {
+                            type.GetField("FailureSince")!.SetValue(lane, 0L);
+                            if (region == null && deferCrop.Invoke(null, [lane, full.Size(), obs.Region, stamp]) is false)
+                                region = obs.Region;
+                        }
+                        else
+                        {
+                            var waiting = (bool)state.GetProperty("ScenePending")!.GetValue(result)!
+                                || gameAge && pending.Invoke(null, [lane, result, stamp, stamp + gameAgeMs!.Value]) is true;
+                            if (!waiting && region != null && state.GetProperty("WidenSearch")!.GetValue(result) is true)
+                            {
+                                resetSearch.Invoke(null, [lane]);
+                                region = null;
+                            }
+                            else if (resetIfStalled.Invoke(null, [lane, stamp, waiting, region != null]) is true)
+                                region = null;
+                        }
+                        var diagnostics = (MapTrackingDiagnostics)state.GetProperty("Diagnostics")!.GetValue(result)!;
                         Console.WriteLine(JsonSerializer.Serialize(new { f.Bvid, f.Part, f.Ms, f.File, f.Sha256, black, expected,
-                            gameAgeMs, sampleMs = stamp - clock,
-                            map = obs?.Location.MapId, position = obs?.Location.Position,
+                            gameAgeMs, hudHeight, resized, sampleMs = stamp - clock, cropWidth = cropped?.Width,
+                            map = obs?.Location.MapId, position = obs?.Location.Position, regionWidth = obs?.Region.Width,
                             state = state.GetProperty("MatchState")!.GetValue(result),
+                            diagnostics.ReferenceAgeMs, diagnostics.LocalFailureState, diagnostics.AbsoluteFailureStage,
+                            diagnostics.VerifiedMotion,
+                            diagnostics.LocalMatchMs, diagnostics.GlobalMatchMs, diagnostics.UsedContrastRetry,
                             visionMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds }));
                     }
                 }

@@ -31,10 +31,13 @@ internal static class Program
             MapSceneReplay.RunFreshness(args[1], args[2]);
             return;
         }
-        if (args.Length >= 3 && args[0] == "--map-sequences"
-            && (args.Length == 3 || args.Length == 4 && args[3] is "--without-history" or "--game-age"))
+        if (args.Length > 0 && args[0] == "--map-sequences")
         {
-            MapSceneReplay.Run(args[1], args[2], args.Contains("--without-history"), args.Contains("--game-age"));
+            int? height = args.Length == 5 ? MapHudSimulation.Height(args[4]) : null;
+            if (args.Length is < 3 or > 5 || args.Length == 4 && args[3] is not ("--without-history" or "--game-age")
+                || args.Length == 5 && (args[3] != "--game-age" || height == 0))
+                throw new ArgumentException("--map-sequences <manifest> <profile> [--without-history | --game-age [hud-720|hud-1080|hud-1440]]");
+            MapSceneReplay.Run(args[1], args[2], args.Contains("--without-history"), args.Contains("--game-age"), height);
             return;
         }
         if (args.Length == 1 && args[0] == "--map-tracking")

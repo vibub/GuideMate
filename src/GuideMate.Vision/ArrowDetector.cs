@@ -123,7 +123,7 @@ public static class ArrowDetector
         return false;
     }
 
-    internal static IEnumerable<Rect> PlayerBounds(Mat hsv, bool narrow, double maxSide)
+    internal static IEnumerable<Rect> PlayerBounds(Mat hsv, bool narrow, double maxSide, bool checkRim = false)
     {
         using var mask = new Mat();
         Cv2.InRange(hsv, new Scalar(80, 145, narrow ? 190 : 200), new Scalar(narrow ? 97 : 106, 255, 255), mask);
@@ -135,7 +135,9 @@ public static class ArrowDetector
             var area = Cv2.ContourArea(contour);
             if (side < 7 || side > maxSide || area < 15) continue;
             var perimeter = Cv2.ArcLength(contour, true);
-            if (area / (bounds.Width * bounds.Height) <= .72 && 4 * Math.PI * area / (perimeter * perimeter) <= .70)
+            // 小于十三像素的轮廓经重采样后周长变短。只有后续还要复核箭尾和圆周时才保留它。
+            if (area / (bounds.Width * bounds.Height) <= .72
+                && (checkRim && side < 13 || 4 * Math.PI * area / (perimeter * perimeter) <= .70))
                 yield return bounds;
         }
     }

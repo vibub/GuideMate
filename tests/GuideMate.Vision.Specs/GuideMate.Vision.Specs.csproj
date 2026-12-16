@@ -5,6 +5,7 @@
     <PlatformTarget>x64</PlatformTarget>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../MapHudSimulation.cs" Link="MapHudSimulation.cs" />
     <ProjectReference Include="../../src/GuideMate.Vision/GuideMate.Vision.csproj" />
   </ItemGroup>
 </Project>
