@@ -174,6 +174,8 @@ internal static class MapCorpus
 
     public static async Task RunAsync(string manifest, string profile, string mode, string? ablation)
     {
+        using var process = Process.GetCurrentProcess();
+        var startup = Stopwatch.GetTimestamp();
         var pairedHud = mode.StartsWith("dual-hud-", StringComparison.Ordinal);
         var hudHeight = MapHudSimulation.Height(pairedHud ? mode[5..] : mode);
         if (hudHeight == 0 && mode is not ("single" or "game" or "dual" or "diagnose" or "overlap" or "crop" or "insets"))
@@ -193,6 +195,11 @@ internal static class MapCorpus
             UseCandidatePriority = ablation != "--without-priority"
         };
         atlas.WarmUpScenes();
+        process.Refresh();
+        var ready = Stopwatch.GetTimestamp();
+        var readyCpu = process.TotalProcessorTime;
+        var readyWorkingSet = process.WorkingSet64;
+        var allocated = GC.GetTotalAllocatedBytes();
         foreach (var sample in samples)
         {
             var png = File.ReadAllBytes(Path.Combine(root, sample.File));
@@ -227,7 +234,21 @@ internal static class MapCorpus
             else if (mode == "overlap") await ProbeOverlapAsync(frame, sample, atlas, root);
             else Console.WriteLine(Probe(frame, sample, atlas, mode == "game", mode is "diagnose" or "game"));
         }
-        Console.Error.WriteLine($"输入 {samples.Length} 张，地图 {assets.Version} / {assets.Maps.Count} 张，进程峰值工作集 {Process.GetCurrentProcess().PeakWorkingSet64 / 1048576} MiB。");
+        var replay = Stopwatch.GetElapsedTime(ready);
+        process.Refresh();
+        var cpu = process.TotalProcessorTime;
+        const int mib = 1024 * 1024;
+        Console.Error.WriteLine($"输入 {samples.Length} 张，地图 {assets.Version} / {assets.Maps.Count} 张，进程峰值工作集 {process.PeakWorkingSet64 / mib} MiB。");
+        // JSONL 标准输出仍然只有逐帧记录。标准错误的统计不包含调用方、浏览器及游戏进程。
+        Console.Error.WriteLine(JsonSerializer.Serialize(new
+        {
+            readyMs = Stopwatch.GetElapsedTime(startup, ready).TotalMilliseconds,
+            readyMiB = readyWorkingSet / mib, replayMs = replay.TotalMilliseconds,
+            replayCpuMs = (cpu - readyCpu).TotalMilliseconds, processCpuMs = cpu.TotalMilliseconds,
+            replayAllocatedMiB = (GC.GetTotalAllocatedBytes() - allocated) / mib,
+            finalMiB = process.WorkingSet64 / mib, peakMiB = process.PeakWorkingSet64 / mib,
+            finalPrivateMiB = process.PrivateMemorySize64 / mib, threads = process.Threads.Count
+        }));
     }
 
     // 每对相邻楼层的两个方向各取一次起点。沿用 WriteProbe 的固定箭心，逐步裁掉外圈，

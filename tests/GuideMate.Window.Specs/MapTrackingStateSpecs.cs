@@ -34,6 +34,24 @@ internal static class MapTrackingStateSpecs
         }
         try
         {
+            // 用本地色块覆盖与截屏相同的 GDI+ 缓冲，不读取桌面，不要求游戏在前台。
+            var drawPixels = windowType.Assembly.GetType("GuideMate.App.GameMapCapture")!
+                .GetMethod("DrawPixels", methods)!;
+            foreach (var width in new[] { 128, 129, 130, 131 })
+            {
+                Action<System.Drawing.Graphics> paint = g =>
+                {
+                    g.Clear(System.Drawing.Color.Lime);
+                    g.FillRectangle(System.Drawing.Brushes.Red, width - 1, 0, 1, 1);
+                    g.FillRectangle(System.Drawing.Brushes.Blue, 0, 62, 1, 1);
+                };
+                using var image = (Cv.Mat)drawPixels.Invoke(null, [new System.Drawing.Size(width, 63), paint])!;
+                Check(image.Width == width && image.Height == 63 && image.Type() == Cv.MatType.CV_8UC3
+                    && image.At<Cv.Vec3b>(0, width - 1) == new Cv.Vec3b(0, 0, 255)
+                    && image.At<Cv.Vec3b>(62, 0) == new Cv.Vec3b(255, 0, 0)
+                    && image.At<Cv.Vec3b>(31, width / 2) == new Cv.Vec3b(0, 255, 0),
+                    $"游戏截图共享缓冲在 {width} 像素宽时保持裁切、行序和颜色");
+            }
             // 任务排队不计入截图图龄；本测试不创建窗口、用户资料或真实游戏进程。
             const long scheduledAt = 100, capturedAt = 300, completedAt = 650;
             var nextSample = windowType.GetMethod("MapSampleDelayMs", methods)!;
@@ -42,6 +60,38 @@ internal static class MapTrackingStateSpecs
                 "游戏和暂停攻略按已用时间扣除下一次采样等待");
             Check(Delay(80, 81) == 1 && Delay(80, 190) == 1,
                 "识别超出采样间隔时直接采最新帧，不等完整下一拍");
+
+            var searchDelay = windowType.GetMethod("RemainingSearchDelay", methods)!;
+            var idle = Activator.CreateInstance(laneType, true)!;
+            int WaitAt(long now) => (int)searchDelay.Invoke(null, [idle, now])!;
+            Set(idle, "LastMapSearch", 1000L);
+            Set(idle, "WorkerRevision", 0);
+            Check(WaitAt(1040) == 0, "单图模式不套用多图检索间隔");
+            Set(idle, "LiveCapture", true);
+            Check(WaitAt(1040) == 260 && WaitAt(1299) == 1 && WaitAt(1300) == 0 && WaitAt(999) == 0,
+                "既无位置也无地形时，采集前仅等待剩余的搜索间隔");
+            foreach (var flag in new[] { "WorkerHasCurrentMap", "WorkerCanVerifyPendingMap", "WorkerCanRetryTerrain" })
+            {
+                Set(idle, flag, true);
+                Check(WaitAt(1040) == 0, $"存在 {flag} 时保留提前采集");
+                Set(idle, flag, false);
+            }
+            Set(idle, "PendingMapLocation", location);
+            Check(WaitAt(1040) == 0, "下一张新图仍可尽快复核落点");
+            Set(idle, "PendingMapLocation", null);
+            Set(idle, "Revision", 1);
+            Check(WaitAt(1040) == 0, "新选区不受上次截图的等待时间影响");
+
+            var decodeCanvas = windowType.GetMethod("DecodeMapCanvas", methods)!;
+            using (var source = new Cv.Mat(71, 87, Cv.MatType.CV_8UC3, new Cv.Scalar(18, 105, 211)))
+            {
+                Cv.Cv2.ImEncode(".png", source, out var bytes);
+                var url = "data:image/png;base64," + Convert.ToBase64String(bytes);
+                using var decoded = (Cv.Mat)decodeCanvas.Invoke(null, [url])!;
+                using var next = (Cv.Mat)decodeCanvas.Invoke(null, [url])!;
+                Check(decoded.Size() == source.Size() && decoded.At<Cv.Vec3b>(70, 86) == new Cv.Vec3b(18, 105, 211),
+                    "攻略画面解码归还临时缓冲后像素仍然有效");
+            }
 
             var currentGuideSource = windowType.GetMethod("IsCurrentGuideMapSource", methods)!;
             bool IsCurrentGuide(string state, int generation, bool seeking, string? captured) =>
@@ -60,6 +110,30 @@ internal static class MapTrackingStateSpecs
             Cv.Cv2.ImEncode(".png", preview, out var previewBytes);
             var frameType = windowType.GetNestedType("OnlineFrameCapture", BindingFlags.NonPublic)!;
             var geometryType = windowType.GetNestedType("OnlinePreviewGeometry", BindingFlags.NonPublic)!;
+            var discard = windowType.GetMethod("DiscardThrottledPrefetch", methods)!;
+            var pixelType = windowType.Assembly.GetType("GuideMate.App.GameMapCapture+PixelFrame")!;
+            Set(idle, "WorkerRevision", 1);
+            void Prefetch(long stamp, bool verifying, bool shouldDrop)
+            {
+                using var buffer = new Cv.Mat(32, 32, Cv.MatType.CV_8UC3);
+                var pixels = Activator.CreateInstance(pixelType, [buffer, System.Drawing.Rectangle.Empty, nint.Zero, stamp]);
+                var canvas = Activator.CreateInstance(frameType, [80, 60, 0d, "episode-one", "canvas", null, false, stamp]);
+                Set(idle, "WorkerCanVerifyPendingMap", verifying);
+                foreach (var (field, pending) in new[] { ("NextGame", pixels), ("NextGuide", canvas) })
+                {
+                    var pair = Nullable.GetUnderlyingType(Field(field).FieldType)!;
+                    Set(idle, field, Activator.CreateInstance(pair, [pending, null, 1320L]));
+                }
+                discard.Invoke(null, [idle]);
+                Check((Field("NextGuide").GetValue(idle) == null) == shouldDrop
+                    && (Field("NextGame").GetValue(idle) == null) == shouldDrop && buffer.IsDisposed == shouldDrop,
+                    $"两路预取按实际截图时间 {stamp} 而非交付时间取舍，待确认={verifying}，释放={shouldDrop}");
+                Set(idle, "NextGuide", null);
+                Set(idle, "NextGame", null);
+            }
+            Prefetch(1299, false, true);
+            Prefetch(1300, false, false);
+            Prefetch(1100, true, false);
             var previewFrame = Activator.CreateInstance(frameType, [80, 60, 0d, "episode-one", "preview", null, false, capturedAt])!;
             frameType.GetProperty("PreviewData")!.SetValue(previewFrame, new ReadOnlyMemory<byte>(previewBytes));
             frameType.GetProperty("PreviewGeometry")!.SetValue(previewFrame,
@@ -418,6 +492,72 @@ internal static class MapTrackingStateSpecs
                 reset.Invoke(null, [game]);
                 Check(Recheck(featureless, 23000, 220) == null && !Get<bool>(game, "WorkerCanRetryTerrain"),
                     "没有已锁定楼层时，慢搜索失败保持常规间隔");
+                // 原来的地图已确认，过渡时还有两张同纹理的候选，历史不能替它们解开平局。
+                using var fading = new MapAtlasSet(sceneDirectory, [maps[1], maps[0], maps[0] with { Id = lowerId }]);
+                (string State, string? Map) DuringFade(Cv.Mat image, long stamp, long age = 20)
+                {
+                    var result = core.Invoke(null, [game, Get<int>(game, "Revision"), image, fading,
+                        true, true, false, stamp, (Func<long>)(() => age)])!;
+                    return ((string)sceneState.GetValue(result)!,
+                        (observation.GetValue(result) as MinimapObservation)?.Location.MapId);
+                }
+                void BeforeFade(long start)
+                {
+                    reset.Invoke(null, [game]);
+                    Check(Recheck(undergroundHud, start, 20) == null && Recheck(undergroundHud, start + 80, 20)?.MapId == floorId
+                        && DuringFade(featureless, start + 500).Map == null,
+                        "换层前已锁定游戏选区，过渡画面隐藏旧标记");
+                }
+                var retryFullFrame = windowType.GetMethod("ResetMapSearchIfStalled", methods)!;
+                bool ResetIfStalled(object lane, long timestamp, bool pending, bool automaticCrop) =>
+                    (bool)retryFullFrame.Invoke(null, [lane, timestamp, pending, automaticCrop])!;
+                BeforeFade(30000);
+                Check(DuringFade(firstHud, 30800) == ("map_search_ambiguous", null)
+                    && Get<MinimapObservation?>(game, "PendingRegion") == null && Get<bool>(game, "WorkerCanRetryTerrain")
+                    && DuringFade(undergroundHud, 30879) == ("map_search_throttled", null)
+                    && DuringFade(undergroundHud, 30880) == ("map_confirmation_pending", null)
+                    && DuringFade(undergroundHud, 30960) == ("map_confirmed", floorId),
+                    "已锁定游戏的邻层冲突只提前搜索，79 毫秒仍等待，80 毫秒起需要两张新图");
+                BeforeFade(32000);
+                Check(DuringFade(firstHud, 32800) == ("map_search_ambiguous", null)
+                    && DuringFade(firstHud, 32880) == ("map_search_ambiguous", null)
+                    && !Get<bool>(game, "WorkerCanRetryTerrain")
+                    && DuringFade(undergroundHud, 32960) == ("map_search_throttled", null),
+                    "连续楼层冲突后恢复完整冷却，不重复抢占游戏时间");
+                BeforeFade(34000);
+                Check(DuringFade(firstHud, 34800, 501) == ("map_search_ambiguous", null)
+                    && !Get<bool>(game, "WorkerCanRetryTerrain"), "超龄冲突画面不能提前重试");
+                BeforeFade(36000);
+                Check(DuringFade(firstHud, 36799) == ("map_search_ambiguous", null)
+                    && Get<bool>(game, "WorkerCanRetryTerrain")
+                    && DuringFade(firstHud, 36879) == ("map_search_ambiguous", null)
+                    && !Get<bool>(game, "WorkerCanRetryTerrain")
+                    && DuringFade(firstHud, 37179) == ("map_search_ambiguous", null)
+                    && !Get<bool>(game, "WorkerCanRetryTerrain"),
+                    "淡入时首次冲突落在第 299 毫秒也能提前重查，同一历史位置不能反复提前");
+                BeforeFade(38000);
+                Set(game, "FailureSince", 38200L);
+                Check(DuringFade(firstHud, 39100) == ("map_search_ambiguous", null)
+                    && ResetIfStalled(game, 39100, false, true)
+                    && Recheck(firstHud, 39179, 10) == null && Get<MinimapObservation?>(game, "PendingRegion") == null
+                    && Recheck(firstHud, 39180, 10) == null && Get<MinimapObservation?>(game, "PendingRegion")?.Location.MapId == "Teyvat"
+                    && Recheck(firstHud, 39260, 10)?.MapId == "Teyvat",
+                    "首个冲突恰逢自动裁切超时，整窗在 80 毫秒后可搜索，换层仍需两张新图");
+                BeforeFade(40000);
+                Set(game, "FailureSince", 40200L);
+                Check(DuringFade(firstHud, 41100) == ("map_search_ambiguous", null)
+                    && ResetIfStalled(game, 41100, false, true)
+                    && DuringFade(firstHud, 41180) == ("map_search_ambiguous", null)
+                    && !Get<bool>(game, "WorkerCanRetryTerrain")
+                    && DuringFade(undergroundHud, 41479) == ("map_search_throttled", null)
+                    && DuringFade(undergroundHud, 41480) == ("map_confirmation_pending", null),
+                    "丢弃旧裁切不重置同一位置的冲突次数，再次冲突后仍要等待 300 毫秒");
+                BeforeFade(42000);
+                Set(game, "FailureSince", 42200L);
+                Check(DuringFade(firstHud, 43100, 501) == ("map_search_ambiguous", null)
+                    && ResetIfStalled(game, 43100, false, true)
+                    && DuringFade(undergroundHud, 43180) == ("map_search_throttled", null),
+                    "过期冲突与裁切超时同时出现也不能提前搜索");
                 Set(game, "LiveCapture", false);
                 reset.Invoke(null, [game]);
                 Check(Recheck(featureless, 24000, 12) == null && Get<bool>(game, "WorkerCanRetryTerrain")
@@ -552,10 +692,6 @@ internal static class MapTrackingStateSpecs
                     "切换来源清除相对位置和跨画面确认");
                 reset.Invoke(null, [game]);
 
-                var retryFullFrame = windowType.GetMethod("ResetMapSearchIfStalled", methods)!;
-                bool ResetIfStalled(object lane, long timestamp, bool pending, bool automaticCrop) =>
-                    (bool)retryFullFrame.Invoke(null, [lane, timestamp, pending, automaticCrop])!;
-
                 reset.Invoke(null, [guide]);
                 var alternatingStart = Math.Max(referenceExpiry + 500, Environment.TickCount64 + 4000);
                 var currentCrop = new ArrowRegion(.1, .1, .4, .4);
@@ -624,6 +760,29 @@ internal static class MapTrackingStateSpecs
                 Check(observation.GetValue(lost) == null && (bool)widen.GetValue(lost)!
                     && (string)sceneState.GetValue(lost)! == "map_recheck_region" && Get<long?>(game, "LastMapSearch") == null,
                     "极小的自动裁切失锁时直接重新测圆，不在截断的地形上判断传送落点");
+                // 水平镜像保留箭身与地形细节，但两张底图都不能解出它的位置。
+                using var normalCrop = new Cv.Mat(firstHud, new Cv.Rect(56, 50, 140, 140));
+                using var changedCrop = new Cv.Mat();
+                Cv.Cv2.Flip(normalCrop, changedCrop, Cv.FlipMode.X);
+                bool RecheckCrop(bool automatic, long stamp)
+                {
+                    var result = core.Invoke(null, [game, Get<int>(game, "Revision"), changedCrop, atlasSet,
+                        automatic, automatic, false, stamp, (Func<long>)(() => 10L)])!;
+                    return (bool)widen.GetValue(result)!;
+                }
+                reset.Invoke(null, [game]);
+                Check(Recheck(normalCrop, 52000, 12) == null && Recheck(normalCrop, 52080, 12)?.MapId == "Teyvat"
+                    && !RecheckCrop(true, 52600) && RecheckCrop(true, 52680)
+                    && Get<MinimapObservation?>(game, "PendingRegion") == null,
+                    "旧游戏选区仍有箭头但连续失锁且放大搜索失败时要求重新测圆，不产生候选");
+                resetSearch.Invoke(null, [game]);
+                Check(Recheck(undergroundHud, 52759, 10) == null && Get<MinimapObservation?>(game, "PendingRegion") == null
+                    && Recheck(undergroundHud, 52760, 10) == null && Recheck(undergroundHud, 52840, 10)?.MapId == floorId,
+                    "重新测圆至少间隔一拍，新落点仍要两张新图才能替换原楼层");
+                reset.Invoke(null, [game]);
+                Check(Recheck(normalCrop, 53000, 12) == null && Recheck(normalCrop, 53080, 12)?.MapId == "Teyvat"
+                    && !RecheckCrop(false, 53600) && !RecheckCrop(false, 53680),
+                    "手动选区失去地形时不自动改为整窗采集");
                 Set(game, "LiveCapture", false);
 
                 reset.Invoke(null, [game]);

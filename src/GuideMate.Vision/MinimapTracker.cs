@@ -155,7 +155,7 @@ public sealed class MinimapTracker : IDisposable
             var player = _currentArrow?.PixelCenter;
             if (player == null && referenceFresh && crop.Channels() == 3)
             {
-                var body = MinimapDetector.FindPlayerCenter(crop, anchor, Math.Min(crop.Width, crop.Height) / 2d);
+                var body = MinimapDetector.FindCroppedPlayer(crop, anchor);
                 if (body is { } center && !MinimapDetector.IsMapSymbol(crop, center)) player = center;
             }
             var visiblePlayer = player != null;
@@ -256,6 +256,14 @@ public sealed class MinimapTracker : IDisposable
     private static Mat TrackingIcons(Mat crop)
     {
         using var mask = MapIconMask.Create(crop, maskEdgeLabels: MapLocator.CanEnlarge(crop.Size()));
+        if (MinimapDetector.IsTinyCrop(crop.Size()))
+        {
+            // 极小 HUD 为满足取点尺寸保留了圆周外的像素。固定标字和游戏画面
+            // 不参与地图位移估计，也不能据此判定玩家换层。
+            using var outside = new Mat(crop.Size(), MatType.CV_8UC1, Scalar.White);
+            Cv2.Circle(outside, new(crop.Width / 2, crop.Height / 2), (int)(crop.Width * .39), Scalar.Black, -1);
+            mask.SetTo(Scalar.White, outside);
+        }
         var scaled = new Mat();
         Cv2.Resize(mask, scaled, new(256, 256), interpolation: InterpolationFlags.Nearest); return scaled;
     }

@@ -55,13 +55,23 @@ public static class ArrowDetector
         double DistanceToAnchor(Rect bounds) => Math.Sqrt(
             Math.Pow(rect.X + bounds.X + bounds.Width / 2d - anchor.X, 2)
             + Math.Pow(rect.Y + bounds.Y + bounds.Height / 2d - anchor.Y, 2));
+        // 两组色带可能圈出同一块像素。只在当前图内复用原始拟合；窄色带的
+        // 箭心检查与宽色带不同，不能共用检查后的结果。
+        var lastRegion = rect;
+        var lastFit = normal;
         foreach (var narrow in new[] { true, false })
         {
             foreach (var bounds in PlayerBounds(hsv, narrow, side).OrderBy(DistanceToAnchor))
             {
                 if (DistanceToAnchor(bounds) > side * .20) break;
                 var absolute = new Rect(rect.X + bounds.X, rect.Y + bounds.Y, bounds.Width, bounds.Height);
-                var candidate = DetectPlayer(frame, absolute, narrow, mixed);
+                var region = PlayerRegion(absolute);
+                if (region != lastRegion)
+                {
+                    lastFit = FitPlayer(frame, region, mixed);
+                    lastRegion = region;
+                }
+                var candidate = CheckPlayerCenter(lastFit, absolute, narrow);
                 if (candidate == null || candidate.Score < .65) continue;
                 return normal != null && Difference(candidate.Angle, normal.Angle) >= 25 ? null : candidate;
             }
@@ -143,13 +153,22 @@ public static class ArrowDetector
     }
 
     internal static ArrowDetection? DetectPlayer(Mat frame, Rect bounds, bool narrow, bool verifyShape = false)
+        => CheckPlayerCenter(FitPlayer(frame, PlayerRegion(bounds), verifyShape), bounds, narrow);
+
+    private static Rect PlayerRegion(Rect bounds)
     {
-        var side = Math.Max(bounds.Width, bounds.Height);
-        var extent = (int)Math.Ceiling(side * .85);
-        var rect = new Rect(bounds.X + bounds.Width / 2 - extent, bounds.Y + bounds.Height / 2 - extent, extent * 2, extent * 2);
-        if (rect.X < 0 || rect.Y < 0 || rect.Right > frame.Width || rect.Bottom > frame.Height) return null;
-        var result = DetectRegion(frame, rect, verifyShape, out _);
+        var extent = (int)Math.Ceiling(Math.Max(bounds.Width, bounds.Height) * .85);
+        return new(bounds.X + bounds.Width / 2 - extent, bounds.Y + bounds.Height / 2 - extent, extent * 2, extent * 2);
+    }
+
+    private static ArrowDetection? FitPlayer(Mat frame, Rect rect, bool verifyShape) =>
+        rect.X < 0 || rect.Y < 0 || rect.Right > frame.Width || rect.Bottom > frame.Height ? null
+            : DetectRegion(frame, rect, verifyShape, out _);
+
+    private static ArrowDetection? CheckPlayerCenter(ArrowDetection? result, Rect bounds, bool narrow)
+    {
         if (result?.PixelCenter is not { } center || !narrow) return result;
+        var side = Math.Max(bounds.Width, bounds.Height);
         var body = new MapPoint(bounds.X + bounds.Width / 2d, bounds.Y + bounds.Height / 2d);
         // 拟合到邻近图形时不能把它的方向赋给这个候选。位置以源图中实际箭身的边界为准。
         if (Math.Sqrt(Math.Pow(center.X - body.X, 2) + Math.Pow(center.Y - body.Y, 2)) > Math.Max(2, side * .15)) return null;

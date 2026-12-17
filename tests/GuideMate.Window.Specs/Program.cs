@@ -21,6 +21,7 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        GuideMate.Vision.VisionRuntime.ConfigureWorkers();
         if (args.Length == 3 && args[0] == "--map-overlap-replay")
         {
             MapSceneReplay.RunOverlap(args[1], args[2]);

@@ -263,7 +263,9 @@ internal static class MapSceneReplay
                             state = state.GetProperty("MatchState")!.GetValue(result),
                             diagnostics.ReferenceAgeMs, diagnostics.LocalFailureState, diagnostics.AbsoluteFailureStage,
                             diagnostics.VerifiedMotion,
-                            diagnostics.LocalMatchMs, diagnostics.GlobalMatchMs, diagnostics.UsedContrastRetry,
+                            diagnostics.TemporalMatchMs, diagnostics.LocalMatchMs, diagnostics.GlobalMatchMs,
+                            diagnostics.UsedContrastRetry, heading = obs?.Location.PlayerHeading,
+                            headingConfidence = obs?.Location.HeadingConfidence,
                             visionMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds }));
                     }
                 }

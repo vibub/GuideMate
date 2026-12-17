@@ -4,6 +4,24 @@ namespace GuideMate.Vision;
 
 internal static class MapIconMask
 {
+    // 小窗中单个传送点常只剩一两个亮像素，压缩后饱和度也会下降。仅在比较
+    // 楼层明暗时把它们和相邻一圈排除，保留原图供玩家检测和地标匹配。
+    public static Mat ForTerrain(Mat image)
+    {
+        if (!MinimapDetector.IsTinyCrop(image.Size())) return Create(image);
+        using var hsv = new Mat();
+        using var white = new Mat();
+        using var cyan = new Mat();
+        Cv2.CvtColor(image, hsv, ColorConversionCodes.BGR2HSV);
+        Cv2.InRange(hsv, new(0, 0, 175), new(179, 90, 255), white);
+        Cv2.InRange(hsv, new(80, 90, 165), new(113, 255, 255), cyan);
+        Cv2.BitwiseOr(white, cyan, white);
+        using var kernel = Cv2.GetStructuringElement(MorphShapes.Ellipse, new(3, 3));
+        var mask = new Mat();
+        Cv2.Dilate(white, mask, kernel);
+        return mask;
+    }
+
     // 只排除小型高亮标记及其边缘，不填补被遮挡的地形，也不把整片浅色山体涂黑。
     public static Mat Create(Mat image, bool maskEdgeLabels = false)
     {

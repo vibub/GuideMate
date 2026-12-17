@@ -137,11 +137,16 @@ public sealed partial class MainWindow
             sinceSearch = MapSearchIntervalMs;
         }
         var quickVerification = recheck == null && sinceSearch < MapSearchIntervalMs;
-        var canRetry = checkTransition || lane.WorkerCanVerifyPendingMap || lane.WorkerCanRetryTerrain;
-        // 游戏每 80 毫秒采样一次。已有候选时可用下一次独立采集完成复核，
-        // 不让较快的首帧反而多等一拍。无候选、地形失败与攻略仍按原间隔。
-        var verifyInterval = lane.LiveCapture && lane.FixedPlayerCenter && lane.WorkerCanVerifyPendingMap
-            && lane.PendingRegion != null ? GameMapIntervalMs : MapVerifyPendingIntervalMs;
+        // 已锁定的游戏选区连续两张图都无法匹配邻域时，第二张可直接参加跨层搜索。
+        // 仅有历史、未做过本帧邻域比较或已经过期时，不因此提前搜索。
+        var recentCrop = lane.LiveCapture && lane.FixedPlayerCenter && cropped && recent != null;
+        var lostLocal = recentCrop && retryUntil != null && tracking?.Diagnostics.LocalFailureState == "local_not_matched"
+            && frameAgeMs() <= freshness;
+        var canRetry = checkTransition || lostLocal || lane.WorkerCanVerifyPendingMap || lane.WorkerCanRetryTerrain;
+        // 游戏已有候选或刚丢失已锁定的选区时，可用下一次独立采集复核。其他重试仍等 100 毫秒。
+        var nextGameFrame = lane.LiveCapture && lane.FixedPlayerCenter
+            && (lane.WorkerCanVerifyPendingMap && lane.PendingRegion != null || recentCrop && lane.WorkerCanRetryTerrain);
+        var verifyInterval = nextGameFrame ? GameMapIntervalMs : MapVerifyPendingIntervalMs;
         if (Expired() || quickVerification && (!canRetry || sinceSearch < verifyInterval))
             return new(null, image.Size(), 0, widen, false, "map_search_throttled", diagnostics)
                 { ScenePending = lane.PendingMapLocation != null };
@@ -172,15 +177,23 @@ public sealed partial class MainWindow
         };
         if (search.Observation is not { } absolute)
         {
-            // 提前重试可能仍在淡出。失败不能推迟原定的全局搜索，也不能在两次
-            // 搜索之间留下不足 100 毫秒的间隔。出现竞争楼层时仍完整冷却。
+            // 提前重试可能仍在淡出。普通失败不推迟原定的全局搜索，仍留出重试间隔。
             if (terrainRetry && !search.Ambiguous && !Expired())
                 lane.LastMapSearch = timestamp - Math.Min(sinceSearch, MapSearchIntervalMs - MapVerifyPendingIntervalMs);
-            // 截图间隔与计算耗时分开判断。已锁定的楼层突变后，只要过渡帧尚新，
-            // 允许下一张新图提早查一次。普通失败仍要求本次查询足够快。
-            lane.WorkerCanRetryTerrain = !quickVerification && !search.Ambiguous
-                && (checkTransition ? frameAgeMs() <= freshness : frameAgeMs() < MapLocalRetryWindowMs)
+            // 地图淡入时新旧层可能同时出现。已锁定的游戏选区内，只有落点有竞争层、
+            // 原图尚新才允许提前复查一次。不保留冲突解，下一张仍需独立搜索。
+            var age = frameAgeMs();
+            var layerTransition = recentCrop && hint == null && age <= freshness
+                && search.FailureStage is ("ambiguous" or "terrain") && maps.HasCompetingLayer(recent!);
+            // 首次冲突也可能出现在地形重试时。每次确认位置后只给一次冲突复查，
+            // 不因处理耗时恰好落在 300 毫秒的哪一侧而多等一轮。
+            var retryConflict = layerTransition && search.Ambiguous && (!quickVerification || terrainRetry)
+                && lane.WorkerConflictRetry?.Fix != lane.WorkerLocationTime;
+            if (retryConflict && lane.WorkerLocationTime is { } fix) lane.WorkerConflictRetry = (fix, timestamp);
+            var retryTerrain = !quickVerification && !search.Ambiguous
+                && (checkTransition || layerTransition ? age <= freshness : age < MapLocalRetryWindowMs)
                 && (search.FailureStage is "terrain" or "candidates" || recent != null && cropped);
+            lane.WorkerCanRetryTerrain = retryConflict || retryTerrain;
             // 旧选区仍找不到箭头时，这次未查底图，下一张完整画面可沿用原搜索时刻。
             // 攻略在短暂遮挡后先重试，游戏在地形失锁后可直接重新测圆。
             if (automatic && cropped && search.FailureStage == "arrow"
@@ -188,6 +201,15 @@ public sealed partial class MainWindow
             {
                 widen = true;
                 lane.LastMapSearch = previousSearch;
+            }
+            // 传送后窗口尺寸不变，圆心仍可能偏移几像素。连续两次邻域失败，且在旧框里
+            // 放大后也找不到地形时，下一拍改用整窗测圆。即使搜索很慢也只丢弃裁切，
+            // 不把这张图算作确认。重新测圆后没有旧框，不能反复触发这条捷径。
+            if (automatic && lostLocal && hint == null && !search.Ambiguous
+                && search.FailureStage == "terrain" && search.UsedEnlargement)
+            {
+                widen = true;
+                lane.LastMapSearch = timestamp - (MapSearchIntervalMs - GameMapIntervalMs);
             }
             lane.PendingMapLocation = null;
             return new(null, image.Size(), 0, widen, false, search.Ambiguous ? "map_search_ambiguous" : "map_not_matched", diagnostics)

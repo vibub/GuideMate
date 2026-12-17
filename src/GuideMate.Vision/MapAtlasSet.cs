@@ -48,11 +48,13 @@ public sealed class MapAtlasSet : IDisposable
 
     private const int CandidateLimit = 6;
     private const int RecentCandidateLimit = 24;
+    // 两路共用并发上限。核心充足时给慢候选留一个额外位置，降低传送后的尾部延迟。
+    // 保留另一侧同时检索的余量，避免每路分别启动一整组线程。
     private static readonly ParallelOptions GeometryWorkers = new()
     {
-        MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 4),
+        MaxDegreeOfParallelism = Environment.ProcessorCount >= 12 ? 3 : Math.Clamp(Environment.ProcessorCount / 2, 1, 2),
         TaskScheduler = new ConcurrentExclusiveSchedulerPair(TaskScheduler.Default,
-            Math.Clamp(Environment.ProcessorCount / 2, 1, 6)).ConcurrentScheduler
+            Math.Clamp(Environment.ProcessorCount / 2, 1, Environment.ProcessorCount >= 12 ? 4 : 3)).ConcurrentScheduler
     };
     private const int QuerySampleLimit = 128;
     // 1440p 实测游戏圆周常有约 300 像素。更大的攻略特写另走放大 HUD 的圆周复核。
@@ -70,8 +72,7 @@ public sealed class MapAtlasSet : IDisposable
     private readonly Mat _descriptors = new();
     private readonly List<string> _descriptorMaps = [];
     private readonly List<Point2f> _descriptorPoints = [];
-    private readonly DescriptorMatcher? _searchIndex;
-    private readonly object _searchGate = new();
+    private readonly MapFeatureIndex? _searchIndex;
     private readonly object _candidateGate = new();
     private readonly Dictionary<string, CandidateLocator> _recentCandidates = new(StringComparer.Ordinal);
     private long _candidateUse;
@@ -100,21 +101,20 @@ public sealed class MapAtlasSet : IDisposable
             foreach (var map in resources)
             {
                 if (map.SearchDescriptorsPath is not { } path) continue;
-                using var sampled = MapLocator.ReadDescriptors(Path.Combine(_directory, path));
+                var sampled = MapLocator.ReadDescriptors(Path.Combine(_directory, path));
+                samples.Add(sampled);
                 if (sampled.Cols != 128 || sampled.Rows is < 1 or > SceneSampleLimit)
                     throw new InvalidDataException("地图候选特征格式无效：" + map.Name);
-                var sample = new Mat();
-                samples.Add(sample);
+
                 _descriptorPoints.AddRange(MapLocator.ReadSearchPoints(map.SearchPointsPath == null ? null : Path.Combine(_directory, map.SearchPointsPath),
                     Path.Combine(_directory, map.KeypointsPath), sampled.Rows,
                     new Size(map.Width, map.Height)));
-                sampled.ConvertTo(sample, MatType.CV_32FC1);
-                _descriptorMaps.AddRange(Enumerable.Repeat(map.Id, sample.Rows));
+                _descriptorMaps.AddRange(Enumerable.Repeat(map.Id, sampled.Rows));
             }
             if (samples.Count > 0)
             {
                 Cv2.VConcat(samples, _descriptors);
-                _searchIndex = MapLocator.BuildIndex(_descriptors, 48);
+                _searchIndex = new MapFeatureIndex(_descriptors, 12);
             }
         }
         catch { Dispose(); throw; }
@@ -229,8 +229,8 @@ public sealed class MapAtlasSet : IDisposable
             GetLocator(id);
         }
         // 候选采样按画布面积限量，不能据此判断哪些层需要建树。按真实特征量预热，
-        // 限制常驻的分层描述子合计不超过 40 MiB，超出的仍走按需缓存。
-        var remaining = 40 * 1024 * 1024 / (128 * sizeof(float));
+        // 字节描述子沿用原预热行数，最多 10 MiB。超出的仍走按需缓存。
+        var remaining = 10 * 1024 * 1024 / 128;
         var layers = _resources.Values.Where(map => map.Placement != null)
             .Select(map => (map.Id, Count: MapLocator.KeypointCount(Path.Combine(_directory, map.KeypointsPath))))
             .Where(layer => layer.Count > MapLocator.ExactSearchLimit).OrderByDescending(layer => layer.Count);
@@ -324,11 +324,12 @@ public sealed class MapAtlasSet : IDisposable
     {
         var r = hint.Region;
         if (expired() || r.X < 0 || r.Y < 0 || r.Right > image.Width || r.Bottom > image.Height
-            || r.Width < 64 || r.Height < 64 || automaticRegion && MinimapDetector.IsFullMap(image)) return null;
+            || Math.Min(r.Width, r.Height) < 64 && !MinimapDetector.IsTinyCrop(r.Size)
+            || automaticRegion && MinimapDetector.IsFullMap(image)) return null;
         using var crop = new Mat(image, r);
         var anchor = hint.Location.PlayerPixel ?? new MapPoint(r.Width / 2d, r.Height / 2d);
         var arrow = MapLocator.DetectArrow(crop, anchor, true);
-        var player = arrow?.PixelCenter ?? MinimapDetector.FindPlayerCenter(crop, anchor, Math.Min(r.Width, r.Height) / 2d);
+        var player = arrow?.PixelCenter ?? MinimapDetector.FindCroppedPlayer(crop, anchor);
         if (player is not { } current) return null;
         // 候选只传递搜索区域。新帧重新检测箭心、检索所有地图并竞争相似楼层。
         return SearchCore(image, false, false, hint.Location.MapId, expired, new(r, current, arrow?.Score ?? .45),
@@ -354,6 +355,7 @@ public sealed class MapAtlasSet : IDisposable
         var verifiedNative = false;
         var sparseReduced = false;
         var denseReduced = false;
+        var canExpandTiny = false;
         Rect? equivalentReducedRegion = null;
         Rect? detailedRegion = null;
         Rect? sparseSmall = null;
@@ -408,6 +410,10 @@ public sealed class MapAtlasSet : IDisposable
             using var query = new MapLocator.Query(crop, candidate.Player, scale, enhanceContrast, recoverTerrain,
                 prepareBoth: true, fineDetail: fineDetail, useChroma: useChroma);
             query.PrepareMasked();
+            // 最窄的实测圆框在像素舍入时可能截掉一圈地标。只在去掉图标后仍有
+            // 一整批地标时保留扩区机会，不为低纹理、强遮挡的失败帧重复全图检索。
+            if (scale == 3 && crop.Width == MinimapDetector.MinimumTinySide)
+                canExpandTiny = query.MaskedPoints.Length >= QuerySampleLimit;
             if (scale == 1 && !enhanceContrast)
             {
                 if (MapLocator.CanEnlarge(crop.Size()) && query.RawPoints.Length < QuerySampleLimit)
@@ -438,7 +444,7 @@ public sealed class MapAtlasSet : IDisposable
             tick = Stopwatch.GetTimestamp();
             var votes = new Dictionary<string, double>(StringComparer.Ordinal);
             var spatial = UseSpatialVotes ? new SpatialVotes(query.Size) : null;
-            Vote(query, votes, spatial, ref lockWaitMs);
+            Vote(query, votes, spatial);
             if (shouldStop?.Invoke() == true) return Result("expired");
             voteMs += Stopwatch.GetElapsedTime(tick).TotalMilliseconds;
             sawVotes |= votes.Count > 0;
@@ -569,6 +575,15 @@ public sealed class MapAtlasSet : IDisposable
                 winner = checkedHit;
                 verifiedNative = true;
             }
+            if (winner == null && hits.Count > 1 && !enhanceContrast && scale > 0 && crop.Channels() == 3
+                && Math.Min(crop.Width, crop.Height) is >= 112 and <= 165 && Math.Max(crop.Width, crop.Height) <= 256
+                && SurfaceContender(crop, hits, shouldStop) is { } contender)
+            {
+                enlarged = contrastRetry = true;
+                winner = VerifySurfaceOverlap(crop, candidate.Player, hits, contender, shouldStop);
+            }
+            if (winner is { } chosen && ConflictsWithSmallMap(crop, chosen, shouldStop, layers))
+                winner = null;
             Report(layers);
             geometryMs += Stopwatch.GetElapsedTime(tick).TotalMilliseconds;
             if (shouldStop?.Invoke() == true) return Result("expired");
@@ -606,14 +621,18 @@ public sealed class MapAtlasSet : IDisposable
                         return Result(null, new(candidate.Region, check.Location with { PlayerPixel = location.PlayerPixel }), best.Id);
                     }
                 }
-                provisional ??= result;
+                // 放大图或缩小图的补充几何只能作为后续原像素核验的候选。
+                // 内点少于 9 时，重复纹理很容易在压缩小地图中形成假解，
+                // 即使整帧搜索已经结束也不能把它作为最终位置返回。
+                if (best.Match.Inliers >= 9) provisional ??= result;
                 return null;
             }
             // 同一玩家的备选裁切尺寸只用于找回小地图，不能覆盖已发现的场景冲突。
             return Result("ambiguous", ambiguous: true);
         }
 
-        if (frame.Empty() || Math.Min(frame.Width, frame.Height) < 64) return Result("region");
+        if (frame.Empty() || Math.Min(frame.Width, frame.Height) < 64 && !MinimapDetector.IsTinyCrop(frame.Size()))
+            return Result("region");
         if (shouldStop?.Invoke() == true) return Result("expired");
         MinimapCandidate? small = null;
         MinimapCandidate? lowContrast = null;
@@ -761,6 +780,23 @@ public sealed class MapAtlasSet : IDisposable
         // 放大复查，省去同一箭身按固定倍数猜半径。手动选区和其他圆心仍独立处理。
         var measured = largeRim || gameRim != null || (gameHud && rim != null && provisional == null
             && MinimapDetector.HasHudRim(frame, rim.Region, rim.Player, requireRadial: true)) ? rim : null;
+        // 所有常规圆周都失败后，优先核对带有实测圆环的微小箭身。已有圆周时，
+        // 另一处的图标也必须有独立圆环，不能按图标大小猜多个半径反复全图检索。
+        MinimapCandidate? compressed = null;
+        if (automaticRegion && UseHudRim && gameRim == null && large == null && recovered == null && rim == null)
+        {
+            rimStart = Stopwatch.GetTimestamp();
+            compressed = MinimapDetector.FindCompressedHud(frame);
+            rimMs += Stopwatch.GetElapsedTime(rimStart).TotalMilliseconds;
+            if (gameHud && compressed != null && MinimapDetector.IsTinyCrop(compressed.Region.Size))
+            {
+                measured = compressed;
+                enlarged = contrastRetry = true;
+                if (SearchCandidate(compressed, 3, enhanceContrast: true, recoverTerrain: true) is { } exactSmall)
+                    return exactSmall;
+                if (provisional != null) return Result(null, provisional.Observation, provisional.MapId);
+            }
+        }
         foreach (var candidate in hint == null ? SearchRegions(frame, automaticRegion, gameHud, () => sawArrow = true, measured) : [hint])
         {
             if (small == null && MapLocator.CanEnlarge(candidate.Region.Size)) small = candidate;
@@ -797,19 +833,27 @@ public sealed class MapAtlasSet : IDisposable
             if (MapLocator.CanEnlarge(recovered.Region.Size)) small = recovered;
             else lowContrast = recovered;
         }
-        // 只有实测圆周或已锁定选区可用色差补查。微小输入放大后再判断，其余只查
-        // 原图地标稀少、两个强通道接近但仍有色彩的地形。没有结果时仍可走常规增强。
-        var measuredCrop = gameRim ?? hint ?? (!automaticRegion && previous != null ? evidence : null);
+        if (compressed != null)
+        {
+            small = compressed;
+            if (compressed.Region.Width >= 96 && SearchCandidate(compressed, 1, recoverTerrain: true) is { } native)
+                return native;
+            if (provisional != null) return Result(null, provisional.Observation, provisional.MapId);
+        }
+        // 只有实测圆周或已锁定选区可用色差补查。大一些的输入只查地标稀少、
+        // 两个强通道接近的地形。很小的输入放大后再查，排除没有色差的灰图。
+        var measuredCrop = gameRim ?? compressed ?? hint ?? (!automaticRegion && previous != null ? small ?? evidence : null);
         MapSearchResult? SearchChroma(MinimapCandidate target)
         {
             if (triedChroma || target != measuredCrop || target.Region.Width >= MagnifiedGameHudSide
-                || target.Region.Width >= 96 && target.Region != sparseTerrain
-                || MeasureColor(frame, target.Region) != TerrainColor.Mixed) return null;
+                || target.Region.Width >= 112 && target.Region != sparseTerrain) return null;
+            var color = MeasureColor(frame, target.Region);
+            if (color == TerrainColor.Neutral || target.Region.Width >= 112 && color != TerrainColor.Mixed) return null;
             contrastRetry = true;
             var match = SearchCandidate(target, 1, enhanceContrast: true, recoverTerrain: true, useChroma: true);
             return match ?? (provisional == null ? null : Result(null, provisional.Observation, provisional.MapId));
         }
-        if (measuredCrop is { Region.Width: >= 96 } measuredColor && SearchChroma(measuredColor) is { } color)
+        if (measuredCrop is { Region.Width: >= 112 } measuredColor && SearchChroma(measuredColor) is { } color)
             return color;
         if (lowContrast != null && detailedRegion != lowContrast.Region)
         {
@@ -834,21 +878,42 @@ public sealed class MapAtlasSet : IDisposable
             enlarged = true;
             // 锁区后的输入已经裁过，无法再从整窗测圆。复核新帧或跨层重捕时，
             // 仍须在当前图里看见箭身，再用同一套小图地形检索，不能沿用旧层。
-            var measuredSmall = small == gameRim || !automaticRegion && previous != null;
+            var measuredSmall = small == measuredCrop;
             // 大片单色雾和沙地里的微弱色差容易在灰度化时消失。地标不足时
             // 优先增强颜色；有足够灰度细节的海岸和道路先查未增强的放大图。
             var sparse = small.Region == sparseSmall;
             var enhanceSmall = measuredSmall && (small.Region.Width < 112
                 || sparse && MeasureColor(frame, small.Region) == TerrainColor.Dominant);
             contrastRetry |= enhanceSmall;
+            // 直径仅五十多像素时，三倍取点能保留更多细窄的通道。投影和楼层竞争仍使用
+            // 原始尺寸，新帧仍须独立通过地形验证。失败再试通常的两倍尺度。
+            var tiny = measuredSmall && MinimapDetector.IsTinyCrop(small.Region.Size);
+            if (tiny)
+            {
+                if (SearchCandidate(small, 3, enhanceContrast: true, recoverTerrain: true) is { } detail) return detail;
+                if (provisional != null) return Result(null, provisional.Observation, provisional.MapId);
+            }
             if (SearchCandidate(small, 2, enhanceContrast: enhanceSmall, recoverTerrain: enhanceSmall) is { } result) return result;
             if (provisional != null) return Result(null, provisional.Observation, provisional.MapId);
             if (measuredSmall)
             {
                 contrastRetry = true;
-                if (SearchCandidate(small, enhanceSmall || sparse ? 2 : 1, enhanceContrast: !enhanceSmall,
+                if (!tiny && SearchCandidate(small, enhanceSmall || sparse ? 2 : 1, enhanceContrast: !enhanceSmall,
                     recoverTerrain: !enhanceSmall) is { } detail) return detail;
                 if (provisional != null) return Result(null, provisional.Observation, provisional.MapId);
+                if (canExpandTiny && small == compressed)
+                {
+                    var r = small.Region;
+                    if (r.X > 0 && r.Y > 0 && r.Right < frame.Width && r.Bottom < frame.Height)
+                    {
+                        // 只在完全无解时各补一像素，保持箭心在原图中的位置。竞争图冲突已提前返回。
+                        var wider = new MinimapCandidate(new(r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2),
+                            new(small.Player.X + 1, small.Player.Y + 1), small.Score);
+                        if (SearchCandidate(wider, 3, enhanceContrast: true, recoverTerrain: true) is { } expanded)
+                            return expanded;
+                        if (provisional != null) return Result(null, provisional.Observation, provisional.MapId);
+                    }
+                }
                 if (SearchChroma(small) is { } colorDetail) return colorDetail;
             }
         }
@@ -988,6 +1053,52 @@ public sealed class MapAtlasSet : IDisposable
         return new(best.Id, verified);
     }
 
+    // 地表没有明暗图。当前分层必须领先，且地表和同组每个对手都独立解出同一地点。
+    // 历史只负责提供候选，不能消除几何平局或解释登记位置偏差。
+    private string? SurfaceContender(Mat crop, List<MapHit> hits, Func<bool>? shouldStop)
+    {
+        var surface = BuiltInMapAssets.SurfaceMap.Id;
+        var ground = hits.FirstOrDefault(h => h.Id == surface);
+        if (ground.Id == null || hits.Any(h => h.Match.Supplemental)) return null;
+        var top = hits.MaxBy(h => h.Match.Inliers);
+        if (top.Match.Inliers < 18 || ground.Match.Inliers >= top.Match.Inliers
+            || LeadsByGeometry(top.Match.Inliers, ground.Match.Inliers)
+            || _resources[top.Id].Placement is not { GroupId.Length: > 0 } from) return null;
+        var projections = _layers.ProjectFromSurface(ground.Match.Location).ToArray();
+        foreach (var hit in hits)
+        {
+            if (hit.Id == surface) continue;
+            if (_resources[hit.Id].Placement?.GroupId != from.GroupId
+                || hit.Id != top.Id && !LeadsByGeometry(top.Match.Inliers, hit.Match.Inliers)
+                || !projections.Any(p => p.Layer.Id == hit.Id && SameFootprint(p.Pose, hit.Match.Location))) return null;
+        }
+        if (shouldStop?.Invoke() == true) return null;
+        using var gray = MapLocator.Gray(crop);
+        using var icons = MapIconMask.ForTerrain(crop);
+        return MeasureLayer(gray, icons, _resources[top.Id], top.Match.Location)
+            is { CoverageScore: >= .70, ToneError: <= 12 } ? top.Id : null;
+    }
+
+    // 必须在增强后的同帧中重新找到所有对手，不能用某层丢失地标作为胜出依据。
+    private MapHit? VerifySurfaceOverlap(Mat crop, MapPoint player, List<MapHit> hits, string contender, Func<bool>? shouldStop)
+    {
+        if (shouldStop?.Invoke() == true) return null;
+        using var detail = new MapLocator.Query(crop, player, 2, enhanceContrast: true, prepareBoth: true);
+        detail.PrepareMasked();
+        var verified = new List<MapHit>(hits.Count);
+        foreach (var hit in hits)
+        {
+            var match = CompareCandidate(hit.Id, detail, shouldStop, []).Match;
+            if (match is not { Supplemental: false } next || !SameFootprint(hit.Match.Location, next.Location))
+                return null;
+            verified.Add(new(hit.Id, next));
+        }
+        var best = verified.First(h => h.Id == contender);
+        if (best.Match.Inliers < 18 || verified.Any(h => h.Id != contender && !LeadsByGeometry(best.Match.Inliers, h.Match.Inliers)))
+            return null;
+        return ChooseMap(crop, verified, shouldStop, null, null)?.Id == contender ? best : null;
+    }
+
     private static bool LeadsByGeometry(int winner, int runnerUp) =>
         winner - runnerUp >= 6 && winner >= runnerUp * 1.3;
 
@@ -1017,7 +1128,7 @@ public sealed class MapAtlasSet : IDisposable
         }
         if (shouldStop?.Invoke() == true) return [];
         using var gray = MapLocator.Gray(crop);
-        using var icons = MapIconMask.Create(crop);
+        using var icons = MapIconMask.ForTerrain(crop);
         var current = MeasureLayer(gray, icons, _resources[best.Id], best.Match.Location);
         if (current is not { Score: >= .60, ToneError: <= 14 }
             || requireLead && current is not { Score: >= .75, CoverageScore: >= .70 }) return [];
@@ -1046,6 +1157,44 @@ public sealed class MapAtlasSet : IDisposable
         hit.Match.Supplemental && terrain != null && double.IsFinite(terrain.ToneError)
         && (terrain is { Score: < .25, ToneError: >= 24 } || MapTerrainContrast.ContradictsPassages(terrain));
 
+    // 小图上地表和地下可能只剩相同的墙角。落点附近的楼层即使未单独凑够
+    // 地标，仍然可以否决地表解。反向投影只能指出冲突，不能直接选定地下层。
+    private bool ConflictsWithSmallMap(Mat crop, MapHit hit, Func<bool>? shouldStop, List<MapLayerComparison>? diagnostic)
+    {
+        if (crop.Channels() != 3 || crop.Width >= 112) return false;
+        var asset = _resources[hit.Id];
+        if (hit.Match.Supplemental && MinimapDetector.IsTinyCrop(crop.Size()) && asset.TerrainContrastPath != null)
+        {
+            // 散布在圆弧上的锯齿也可能支持同一个变换。极小选区的补查解还须得到
+            // 圆内明暗支持。有配准表的分层另外要求通道的绝对亮度相符。
+            using var gray = MapLocator.Gray(crop);
+            using var icons = MapIconMask.ForTerrain(crop);
+            var terrain = MeasureLayer(gray, icons, asset, hit.Match.Location);
+            if (terrain == null) return true;
+            if (diagnostic != null && !diagnostic.Any(d => d.Id == hit.Id))
+                diagnostic.Add(new(hit.Id, hit.Match.Inliers, true, terrain.Score,
+                    double.IsFinite(terrain.ToneError) ? terrain.ToneError : null, false, false, terrain.CoverageScore));
+            return terrain.Score < .20 || asset.Placement != null
+                && (terrain.Score < .40 || double.IsFinite(terrain.ToneError) && terrain.ToneError >= 28);
+        }
+        if (hit.Id == BuiltInMapAssets.SurfaceMap.Id)
+        {
+            var layers = _layers.ProjectFromSurface(hit.Match.Location).ToArray();
+            if (layers.Length == 0) return false;
+            using var gray = MapLocator.Gray(crop);
+            using var icons = MapIconMask.ForTerrain(crop);
+            foreach (var (layer, pose) in layers)
+            {
+                if (shouldStop?.Invoke() == true) return true;
+                var other = MeasureLayer(gray, icons, layer, pose);
+                if (other == null || !double.IsFinite(other.ToneError)) continue;
+                diagnostic?.Add(new(layer.Id, 0, false, other.Score, other.ToneError, false, false, other.CoverageScore));
+                if (other is { Score: >= .30, ToneError: <= 16 }) return true;
+            }
+        }
+        return false;
+    }
+
     private bool ConflictsWithSibling(Mat crop, MapHit hit, Func<bool>? shouldStop, List<MapLayerComparison>? diagnostic)
     {
         var layer = _resources[hit.Id];
@@ -1053,7 +1202,7 @@ public sealed class MapAtlasSet : IDisposable
         var nearby = _layers.ProjectSiblings(hit.Id, hit.Match.Location).Take(6).ToArray();
         if (nearby.Length == 0 && !hit.Match.Supplemental) return false;
         using var gray = MapLocator.Gray(crop);
-        using var icons = MapIconMask.Create(crop);
+        using var icons = MapIconMask.ForTerrain(crop);
         var current = MeasureLayer(gray, icons, layer, hit.Match.Location);
         if (current == null || !double.IsFinite(current.ToneError)
             || !hit.Match.Supplemental && current.ToneError <= 14) return false;
@@ -1068,7 +1217,8 @@ public sealed class MapAtlasSet : IDisposable
             diagnostic?.Add(new(sibling.Id, 0, false, other.Score, other.ToneError, clear,
                 MapTerrainContrast.DistinctAcrossCells(other, current)));
             // 裁边和像素舍入会稍微降低投影的细节分，明暗一致且轮廓相近就不能信任唯一几何解。
-            if (clear && other.Score >= .60 && other.Score >= current.Score - .04) return true;
+            if (clear && (other.Score >= .60 && other.Score >= current.Score - .04
+                || current.ToneError >= 28 && other.Score >= .40)) return true;
             // 小裁切可能只剩共用墙面。单个补查解需要通道明暗或多个分散区域来区分相似楼层。
             if (hit.Match.Supplemental && other.ToneError <= 14 && other.Score >= .60
                 && other.Score >= current.Score - .04 && !MapTerrainContrast.MatchesPassages(current, other)
@@ -1116,13 +1266,24 @@ public sealed class MapAtlasSet : IDisposable
                 || MapTerrainContrast.MatchesPassages(other.Terrain, candidate.Terrain)
                 || MapTerrainContrast.DistinctAcrossCells(other.Terrain, candidate.Terrain)) return false;
             if (!MapTerrainContrast.MatchesPassages(candidate.Terrain, other.Terrain)
-                && !LeadsByVisibleTerrain(candidate.Terrain, other.Terrain)) return false;
+                && !LeadsByVisibleTerrain(candidate, other)) return false;
         }
         return true;
     }
 
-    private static bool LeadsByVisibleTerrain(MapTerrainContrast.Evidence candidate, MapTerrainContrast.Evidence other) =>
-        candidate.CoverageScore - other.CoverageScore >= .06 && MapTerrainContrast.DistinctAcrossCells(candidate, other);
+    private bool LeadsByVisibleTerrain((MapHit Hit, MapTerrainContrast.Evidence Terrain) candidate,
+        (MapHit Hit, MapTerrainContrast.Evidence Terrain) other)
+    {
+        if (candidate.Terrain.CoverageScore - other.Terrain.CoverageScore < .06) return false;
+        if (MapTerrainContrast.DistinctAcrossCells(candidate.Terrain, other.Terrain)) return true;
+        // 比较被裁掉的部分时，两张底图必须已独立定位在同一组楼层的同一地点。
+        return _resources[candidate.Hit.Id].Placement is { } from
+            && _resources[other.Hit.Id].Placement is { } to && from.GroupId == to.GroupId && from.Floor != to.Floor
+            && SameFootprint(MapLayerIndex.Project(candidate.Hit.Match.Location, from, to), other.Hit.Match.Location)
+            && MapTerrainContrast.MatchesUncoveredEdges(candidate.Terrain, other.Terrain)
+            && !MapTerrainContrast.MatchesPassages(other.Terrain, candidate.Terrain)
+            && !MapTerrainContrast.DistinctAcrossCells(other.Terrain, candidate.Terrain);
+    }
 
     private MapHit? ChooseMap(Mat crop, List<MapHit> hits, Func<bool>? shouldStop, List<MapLayerComparison>? diagnostic,
         string? sameFrameCandidate)
@@ -1132,7 +1293,7 @@ public sealed class MapAtlasSet : IDisposable
         // 地表没有明暗图，不能与分层图直接比得分。先排除被原图明确否决的补查解，
         // 避免平行边缘凑出的高票层在下面的纯几何分支中直接胜出。
         using var gray = crop.Channels() == 3 ? MapLocator.Gray(crop) : null;
-        using var icons = gray == null ? null : MapIconMask.Create(crop);
+        using var icons = gray == null ? null : MapIconMask.ForTerrain(crop);
         var evidence = new List<(MapHit Hit, MapTerrainContrast.Evidence Terrain)>();
         if (gray != null && icons != null && hits.Any(h => _resources[h.Id].TerrainContrastPath == null)
             && hits.Any(h => h.Match.Supplemental && _resources[h.Id] is { Placement: not null, TerrainContrastPath: not null }))
@@ -1186,6 +1347,20 @@ public sealed class MapAtlasSet : IDisposable
                     scores.All(s => s.Hit.Id == hit.Id || MapTerrainContrast.MatchesPassages(terrain, s.Terrain)),
                     scores.All(s => s.Hit.Id == hit.Id || MapTerrainContrast.DistinctAcrossCells(terrain, s.Terrain)),
                     terrain.CoverageScore));
+        // 不同图组也有同一地点的近似底图。小图分不出通道与细节时，
+        // 不能依据两张底图保存的地标数量决定玩家所在层。
+        if (Math.Min(crop.Width, crop.Height) < 112 && top.Terrain is { Score: >= .60, ToneError: <= 16 }
+            && _resources[top.Hit.Id].Placement is { } from)
+        {
+            foreach (var rival in scores.Skip(1))
+            {
+                if (rival.Terrain is not { Score: >= .50, ToneError: <= 16 }
+                    || _resources[rival.Hit.Id].Placement is not { } to || from.GroupId == to.GroupId) continue;
+                if (SameFootprint(MapLayerIndex.Project(top.Hit.Match.Location, from, to), rival.Hit.Match.Location)
+                    && !MapTerrainContrast.MatchesPassages(top.Terrain, rival.Terrain)
+                    && !MapTerrainContrast.DistinctAcrossCells(top.Terrain, rival.Terrain)) return null;
+            }
+        }
         // 大小地图的采样比例不同，通道形状一致时高分辨率底图的几何内点往往更多。
         // 只给出经严格几何及所有竞争图上的明暗差异共同验证过的唯一解。
         if (!clear && unscored.Id == null)
@@ -1199,9 +1374,16 @@ public sealed class MapAtlasSet : IDisposable
                     return hit.Hit;
             }
         }
-        // 共享轮廓在别层也会给出更多内点。当地标领先者整片通道明暗明显不符，
-        // 有独立几何且更符合画面的对手时，只否决错误的直接胜出，不把对手当作已确认位置。
         var geometryLeader = scores.First(s => s.Hit.Id == best.Id);
+        // 另一层即使只找到少量地标，也能从多处通道证明几何领先者
+        // 对应的是一张明显过亮或过暗的底图。只否决旧解，不把少量地标提升为确认。
+        if (geometryLeader.Terrain.ToneError >= 28
+            && scores.Any(other => other.Hit.Id != best.Id && other.Terrain.Score >= .40
+                && MapTerrainContrast.MatchesPassages(other.Terrain, geometryLeader.Terrain)))
+        {
+            if (top.Hit.Id == best.Id) return null;
+            clear = false;
+        }
         if (clear && top.Hit.Id != best.Id && top.Terrain.Score >= .65 && top.Terrain.ToneError <= 12
             && double.IsFinite(geometryLeader.Terrain.ToneError) && geometryLeader.Terrain.ToneError >= 24
             && geometryLeader.Terrain.Score < top.Terrain.Score - .04)
@@ -1218,7 +1400,7 @@ public sealed class MapAtlasSet : IDisposable
                     || candidate.Hit.Match.Inliers < .8 * best.Match.Inliers
                     || candidate.Terrain.CoverageScore < .70) continue;
                 if (unscored.Id == null && scores.All(other => candidate.Hit.Id == other.Hit.Id
-                        || LeadsByVisibleTerrain(candidate.Terrain, other.Terrain))) return candidate.Hit;
+                        || LeadsByVisibleTerrain(candidate, other))) return candidate.Hit;
                 // 地表没有明暗数据，候选自身必须在严格几何上先独立胜过地表。
                 if ((unscored.Id == null || LeadsByGeometry(candidate.Hit.Match.Inliers, unscored.Match.Inliers))
                     && SeparatesProjectedLayers(candidate, scores))
@@ -1263,8 +1445,7 @@ public sealed class MapAtlasSet : IDisposable
         {
             var center = new MapPoint(frame.Width / 2d, frame.Height / 2d);
             var arrow = MapLocator.DetectArrow(frame, center, true);
-            var anchor = arrow?.PixelCenter ?? (frame.Channels() == 3
-                ? MinimapDetector.FindPlayerCenter(frame, center, Math.Min(frame.Width, frame.Height) / 2d) : null);
+            var anchor = arrow?.PixelCenter ?? (frame.Channels() == 3 ? MinimapDetector.FindCroppedPlayer(frame, center) : null);
             if (anchor is { } player)
             {
                 playerFound();
@@ -1305,11 +1486,11 @@ public sealed class MapAtlasSet : IDisposable
             .OrderByDescending(b => b.Weight).ThenBy(b => b.MapId, StringComparer.Ordinal).ToArray();
     }
 
-    private void Vote(MapLocator.Query query, Dictionary<string, double> votes, SpatialVotes? spatial, ref double lockWaitMs)
+    private void Vote(MapLocator.Query query, Dictionary<string, double> votes, SpatialVotes? spatial)
     {
         if (_searchIndex == null) return;
         // 原图和遮罩独立等距抽样，保留两份投票的顺序和权重。共用的地标只查一次
-        // 全局近邻，整次裁切只排队一次，缩短攻略和游戏之间的锁竞争。
+        // 全局近邻。只读索引的检索队列由各路独立持有。
         var raw = Math.Min(QuerySampleLimit, query.Raw.Rows);
         var masked = Math.Min(QuerySampleLimit, query.Masked.Rows);
         if (raw + masked == 0) return;
@@ -1349,18 +1530,12 @@ public sealed class MapAtlasSet : IDisposable
             }
         }
         using var samples = new Mat(batch, new Rect(0, 0, batch.Cols, count));
-        var started = Stopwatch.GetTimestamp();
-        DMatch[][] neighbors;
-        lock (_searchGate)
-        {
-            lockWaitMs += Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-            neighbors = _searchIndex.KnnMatch(samples, Math.Min(12, _descriptorMaps.Count));
-        }
+        var neighbors = _searchIndex.KnnMatch(samples, Math.Min(12, _descriptorMaps.Count));
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var competing = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < indices.Length; i++)
         {
-            var row = neighbors[indices[i]];
+            var row = neighbors[indices[i]].Matches;
             if (row.Length == 0) continue;
             var limit = Math.Min(350, row[0].Distance * 1.18 + 28);
             seen.Clear();
@@ -1391,7 +1566,6 @@ public sealed class MapAtlasSet : IDisposable
             if (entry.Locator.IsValueCreated) entry.Locator.Value.Dispose();
         foreach (var terrain in _terrain.Values)
             if (terrain.IsValueCreated) terrain.Value.Dispose();
-        _searchIndex?.Dispose();
         _descriptors.Dispose();
     }
 }

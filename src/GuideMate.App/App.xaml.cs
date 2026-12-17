@@ -40,6 +40,10 @@ public partial class App : System.Windows.Application
         }
         var mediaFlag = Array.IndexOf(e.Args, "--media");
         var mediaPath = mediaFlag >= 0 && mediaFlag + 1 < e.Args.Length ? e.Args[mediaFlag + 1] : null;
+        // 缺少可选的本机视觉运行库时，视频播放仍然可用。
+        try { Vision.VisionRuntime.ConfigureWorkers(); }
+        catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or TypeInitializationException)
+        { System.Diagnostics.Trace.WriteLine("视觉线程初始化失败：" + ex.Message); }
         var window = new MainWindow(dataPath, isolated, mediaPath);
         MainWindow = window;
         window.Show();

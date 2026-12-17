@@ -28,6 +28,7 @@ public sealed partial class MainWindow
         public MapLocation? WorkerLocation, PendingMapLocation;
         public bool WorkerHasCurrentMap, WorkerCanVerifyPendingMap, WorkerCanRetryTerrain, WorkerRetriedSwitch;
         public long? LastMapSearch, WorkerLocalRetryUntil, WorkerLocationTime;
+        public (long Fix, long Search)? WorkerConflictRetry;
         public string? LastConfirmedMapId;
         public ArrowRegion? CaptureRegion;
         public MapLocation? Position;
@@ -186,6 +187,7 @@ public sealed partial class MainWindow
             lane.Tracker.Reset();
             lane.WorkerLocation = null;
             lane.WorkerLocationTime = null;
+            lane.WorkerConflictRetry = null;
             lane.WorkerHasCurrentMap = false;
             lane.LastMapSearch = null;
         }
@@ -243,6 +245,11 @@ public sealed partial class MainWindow
         if (lane.FailureSince == 0) lane.FailureSince = timestamp;
         var timeout = scenePending ? MapConfirmationCropTimeoutMs : MapFullSearchDelayMs;
         if (timestamp - lane.FailureSince < timeout) return false;
+        // 淡入时首次楼层冲突可能恰好撞上旧裁切超时。只沿用本帧获准的下一拍搜索，
+        // 不让已清空的裁切和候选参与新一轮确认。普通失败和再次冲突仍等完整间隔。
+        if (automaticCrop && !scenePending && lane.WorkerRevision == lane.Revision && lane.WorkerCanRetryTerrain
+            && lane.WorkerConflictRetry is { } retry && retry.Fix == lane.WorkerLocationTime && retry.Search == timestamp)
+            lane.LastMapSearch = timestamp - (MapSearchIntervalMs - GameMapIntervalMs);
         ResetMapSearch(lane);
         return true;
     }
@@ -436,7 +443,7 @@ public sealed partial class MainWindow
             {
                 var workerStarted = Environment.TickCount64;
                 using var image = frame.CanvasData is { } canvas
-                    ? Cv.Cv2.ImDecode(DecodeCanvasFrame(canvas), Cv.ImreadModes.Color)
+                    ? DecodeMapCanvas(canvas)
                     : DecodeOnlinePreview(frame, region, mapDetail: true, out _);
                 var visionStarted = Environment.TickCount64;
                 var result = maps == null

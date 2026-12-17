@@ -91,14 +91,43 @@ public sealed partial class MainWindow
         {
             if (_mapRunning && _mapGeneration == generation)
             {
-                var interval = guide ? _guideMap.GuideInterval : GameMapIntervalMs;
-                timer.Interval = TimeSpan.FromMilliseconds(MapSampleDelayMs(interval, Environment.TickCount64 - started));
+                var lane = guide ? _guideMap : _gameMap;
+                DiscardThrottledPrefetch(lane);
+                var now = Environment.TickCount64;
+                var interval = guide ? lane.GuideInterval : GameMapIntervalMs;
+                var delay = MapSampleDelayMs(interval, now - started);
+                timer.Interval = TimeSpan.FromMilliseconds(Math.Max(delay, RemainingSearchDelay(lane, now)));
                 timer.Start();
             }
         }
     }
 
     private static int MapSampleDelayMs(int targetInterval, long elapsed) => (int)Math.Max(1, targetInterval - elapsed);
+
+    // 菜单、加载画面等没有可跟踪地形时，搜索间隔内的截图只会在解码后被丢掉。
+    // 只把这段空等提前到采集前。正常跟随、过渡复核、相对位置和局部重试仍按原节奏。
+    private static int RemainingSearchDelay(MapLane lane, long now)
+    {
+        if (!lane.LiveCapture || lane.WorkerRevision != lane.Revision || lane.LastMapSearch is not { } last
+            || lane.Position != null || lane.WorkerHasCurrentMap || lane.WorkerOverlap != null
+            || lane.PendingMapLocation != null || lane.WorkerCanVerifyPendingMap || lane.WorkerCanRetryTerrain)
+            return 0;
+        var elapsed = now - last;
+        return elapsed is >= 0 and < MapSearchIntervalMs ? MapSearchIntervalMs - (int)elapsed : 0;
+    }
+
+    // 慢搜索期间可能预取了一张落在冷却期的图。即使下次唤醒时已经可以搜索，
+    // 识别也会按原截图时间拒绝它。及时释放它，让下一拍直接取得可用的新图。
+    private static void DiscardThrottledPrefetch(MapLane lane)
+    {
+        if (lane.NextGuide is { } guide && RemainingSearchDelay(lane, guide.Frame.CaptureStarted) > 0)
+            lane.NextGuide = null;
+        if (lane.NextGame is { } game && RemainingSearchDelay(lane, game.Frame.CaptureStarted) > 0)
+        {
+            lane.NextGame = null;
+            game.Frame.Dispose();
+        }
+    }
 
     private Button BuildMapTrackingButton()
     {

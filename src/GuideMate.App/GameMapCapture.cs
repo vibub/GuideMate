@@ -57,26 +57,29 @@ internal static class GameMapCapture
         if (!IsCurrentWindow(handle, fullBounds)) return null;
         var bounds = CropBounds(fullBounds, region);
         if (bounds.Width < 32 || bounds.Height < 32 || bounds.Width > 7680 || bounds.Height > 4320) return null;
-        using var bitmap = new Drawing.Bitmap(bounds.Width, bounds.Height, Drawing.Imaging.PixelFormat.Format24bppRgb);
-        long captureStarted;
-        using (var graphics = Drawing.Graphics.FromImage(bitmap))
+        var captureStarted = 0L;
+        var image = DrawPixels(bounds.Size, graphics =>
         {
             // 图像有效期从实际截图开始计，排除后台任务排队及截图准备时间。
             captureStarted = Environment.TickCount64;
             graphics.CopyFromScreen(bounds.Location, Drawing.Point.Empty, bounds.Size, Drawing.CopyPixelOperation.SourceCopy);
-        }
-        if (!IsCurrentWindow(handle, fullBounds)) return null;
-        var pixels = bitmap.LockBits(new(0, 0, bitmap.Width, bitmap.Height), Drawing.Imaging.ImageLockMode.ReadOnly,
-            Drawing.Imaging.PixelFormat.Format24bppRgb);
-        try
-        {
-            var start = pixels.Stride < 0 ? IntPtr.Add(pixels.Scan0, (bitmap.Height - 1) * pixels.Stride) : pixels.Scan0;
-            using var view = Cv.Mat.FromPixelData(bitmap.Height, bitmap.Width, Cv.MatType.CV_8UC3, start, Math.Abs(pixels.Stride));
-            var owned = view.Clone();
-            if (pixels.Stride < 0) Cv.Cv2.Flip(owned, owned, Cv.FlipMode.X);
-            return new(owned, bounds, handle, captureStarted);
-        }
-        finally { bitmap.UnlockBits(pixels); }
+        });
+        if (IsCurrentWindow(handle, fullBounds)) return new(image, bounds, handle, captureStarted);
+        image.Dispose();
+        return null;
+    }
+
+    private static Cv.Mat DrawPixels(Drawing.Size size, Action<Drawing.Graphics> draw)
+    {
+        // 直接写入 OpenCV 拥有的 BGR 缓冲，失锁时也不用锁定再克隆整张游戏窗口。
+        // GDI+ 要求行跨度为四的倍数。额外列只用于对齐，返回的视图持有同一块像素。
+        var width = (size.Width + 3) & ~3;
+        using var pixels = new Cv.Mat(size.Height, width, Cv.MatType.CV_8UC3);
+        using (var bitmap = new Drawing.Bitmap(size.Width, size.Height, checked((int)pixels.Step()),
+            Drawing.Imaging.PixelFormat.Format24bppRgb, pixels.Data))
+        using (var graphics = Drawing.Graphics.FromImage(bitmap))
+            draw(graphics);
+        return new Cv.Mat(pixels, new Cv.Rect(0, 0, size.Width, size.Height));
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct NativeRect { public int Left, Top, Right, Bottom; }

@@ -13,6 +13,13 @@
   let frameVisibility = window === window.top ? 1 : 0;
   let frameViewport = null;
   let blockedCanvasKey = null;
+  let mapCanvas = null, mapCanvasTimer = null;
+  const releaseMapCanvas = () => {
+    clearTimeout(mapCanvasTimer);
+    mapCanvasTimer = null;
+    if (mapCanvas) mapCanvas.width = 0;
+    mapCanvas = null;
+  };
   const frameToken = crypto.randomUUID();
   const post = value => window.chrome?.webview?.postMessage(value);
   const area = element => {
@@ -71,8 +78,8 @@
   };
   const viewport = () => window === window.top
     ? {x:0, y:0, sx:1, sy:1, width:innerWidth, height:innerHeight} : frameViewport;
-  const frameInfo = (trackFrames = false) => {
-    const video = visibleVideo(), view = viewport();
+  const frameInfo = (trackFrames = false, video = visibleVideo()) => {
+    const view = viewport();
     if (!video || !view || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return null;
     const r = video.getBoundingClientRect(), style = getComputedStyle(video);
     // Account for letterboxing and object-fit before mapping intrinsic pixels to the WebView preview.
@@ -99,22 +106,33 @@
       viewportWidth:view.width, viewportHeight:view.height};
   };
   const captureFrame = (region, mapDetail = false, previousFrameId = null) => {
-    const info = frameInfo(mapDetail), video = visibleVideo();
+    const video = visibleVideo(), info = frameInfo(mapDetail, video);
     if (!info || info.seeking) return null;
     if (previousFrameId && previousFrameId === info.frameId) return {...info, method:'unchanged'};
     if (blockedCanvasKey === info.mediaKey) return {...info, method:'preview'};
-    const canvas = document.createElement('canvas');
     const scale = Math.min(1, (mapDetail ? 3840 : 1280) / info.width);
     const regionScale = region ? Math.min(1, 1024 / Math.max(region.Width * info.width, region.Height * info.height)) : 1;
-    canvas.width = region ? (mapDetail ? Math.round(region.Width * info.width * regionScale) : 160) : Math.round(info.width * scale);
-    canvas.height = region ? (mapDetail ? Math.round(region.Height * info.height * regionScale) : 160) : Math.round(info.height * scale);
+    const width = region ? (mapDetail ? Math.round(region.Width * info.width * regionScale) : 160) : Math.round(info.width * scale);
+    const height = region ? (mapDetail ? Math.round(region.Height * info.height * regionScale) : 160) : Math.round(info.height * scale);
+    // 地图跟随只复用一张画布。停止采样后释放像素，不在页面里长期保留大图。
+    const canvas = mapDetail && mapCanvas ? mapCanvas : document.createElement('canvas');
+    if (mapDetail) {
+      mapCanvas = canvas;
+      clearTimeout(mapCanvasTimer);
+      mapCanvasTimer = setTimeout(releaseMapCanvas, 1500);
+    }
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
     const context = canvas.getContext('2d');
+    // 切集、透明视频和边缘裁切不能露出上一次地图的像素。
+    if (mapDetail) context.clearRect(0, 0, width, height);
     if (region) context.drawImage(video, region.X * info.width, region.Y * info.height,
       region.Width * info.width, region.Height * info.height, 0, 0, canvas.width, canvas.height);
     else context.drawImage(video, 0, 0, canvas.width, canvas.height);
     try { return {...info, method:'canvas', data:mapDetail ? canvas.toDataURL('image/jpeg', .92) : canvas.toDataURL('image/png')}; }
     catch (error) {
       if (error.name !== 'SecurityError') throw error;
+      if (mapDetail) releaseMapCanvas();
       blockedCanvasKey = info.mediaKey;
       return {...info, method:'preview'};
     }

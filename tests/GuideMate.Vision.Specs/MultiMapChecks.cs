@@ -15,6 +15,8 @@ internal static class MultiMapChecks
             Console.WriteLine("PASS multi-map: " + name); checks++;
         }
 
+        MapFeatureIndexChecks.Run(Check);
+        CheckLayerEdges(Check);
         var directory = Directory.CreateTempSubdirectory("GuideMate-atlas-test-");
         try
         {
@@ -50,6 +52,7 @@ internal static class MultiMapChecks
             CheckRotatingAnchor(upper, region, Check);
             CheckMotionReference(directory.FullName, upper, lower, region, Check);
             CheckGameHud(atlases, maps[0].Id, maps[1].Id, upperHud, lowerHud, Check);
+            CheckCompressedHud(atlases, maps[0].Id, maps[1].Id, upper, lower, Check);
             CheckLayerCacheSelection(directory.FullName, maps[0], Check);
             var seed = first.Observation! with { Location = first.Observation!.Location with { MapId = first.MapId } };
             var freshFloor = atlases.VerifyCurrentFrame(lowerHud, seed, false, () => false);
@@ -235,6 +238,27 @@ internal static class MultiMapChecks
         using (var missingLayout = new MapAtlasSet(root, [surface, old]))
             check(!missingLayout.HasCompetingLayer(fromSurface) && missingLayout.HasCompetingLayer(fromSurface, true),
                 "地表旧缓存没有范围表时，明暗突变强制复核，普通短暂遮挡保留局部恢复");
+        // 地表地标能独立定位。地下只有覆盖落点的明暗图与之相符，地标本身来自别处。
+        // 即便传入同一落点的地表历史，也不能直接选择任何一层。
+        var basement = other with { Placement = new("31101", -1, 16384, 12288, 2),
+            TerrainContrastPath = maps[0].TerrainContrastPath };
+        using var small = new Mat();
+        Cv2.Resize(upperHud, small, new(104, 104), interpolation: InterpolationFlags.Area);
+        var history = pose with { MapId = surface.Id };
+        using (var overlap = new MapAtlasSet(root, [surface, basement]))
+        {
+            var seen = new List<MapCropComparison>();
+            var result = overlap.Search(small, false, false, surface.Id, compared: seen.Add, recentPosition: history);
+            check(result is { Ambiguous: true, Observation: null }
+                && seen.Any(c => c.Layers?.Any(t => t.Id == lower && t.Inliers == 0 && t.Score >= .30) == true),
+                "小图地表解与地下明暗重叠时保留冲突，投影不能代替地下地标");
+        }
+        using (var distinct = new MapAtlasSet(root, [surface, basement with { TerrainContrastPath = maps[1].TerrainContrastPath }]))
+        {
+            var result = distinct.Search(small, false, false, surface.Id, recentPosition: history);
+            check(result.MapId == surface.Id && IsPosition(result, 300, 260),
+                "地下图层覆盖落点但纹理不同，保留小图地表真实位置");
+        }
         using (var located = new MapAtlasSet(root, [surface, target, far]))
         {
             var result = located.Search(lowerHud, false, false, surface.Id, recentPosition: fromSurface);
@@ -298,6 +322,38 @@ internal static class MultiMapChecks
         var neighbor = MapAtlasSet.BuildAssets(root, [new("Teyvat/LayeredMap_31_-2", "共用走廊", 0, 0,
             null, null, "corridor.png") { Placement = new("31", -2, 500, 300, 2) }], default).Single()
             with { SearchDescriptorsPath = null };
+        // 地表和地下覆盖同一个世界位置，只共享走廊左侧。缩小后普通地标不足以拉开差距。
+        var surface = neighbor with { Id = BuiltInMapAssets.SurfaceMap.Id, Placement = null, TerrainContrastPath = null,
+            Width = BuiltInMapAssets.SurfaceMap.Width, Height = BuiltInMapAssets.SurfaceMap.Height };
+        var placed = leader with { Placement = new("31", -1, 16384, 12288, 2) };
+        using (var overlay = Hud(upper, new Rect(136, 140, 240, 240)))
+        using (var initial = new Mat(overlay, new Rect(15, 15, 210, 210)))
+        using (var cut = new Mat())
+        {
+            Cv2.Resize(initial, cut, new(142, 142), interpolation: InterpolationFlags.Area);
+            using var overlap = new MapAtlasSet(root, [surface, placed]);
+            var result = overlap.Search(cut, false, false, surface.Id);
+            check(result.MapId == placed.Id && IsPosition(result, 256, 260) && result.UsedContrastRetry
+                && result.Candidates.Contains(surface.Id), "地表与地下同位时用增强后的全体对手复核领先层");
+            foreach (var uncertain in new[] { placed with { Placement = placed.Placement! with { Left = 16400 } },
+                         placed with { TerrainContrastPath = neighbor.TerrainContrastPath }, placed with { Placement = null } })
+            {
+                using var disputed = new MapAtlasSet(root, [surface, uncertain]);
+                var rejected = disputed.Search(cut, false, false, placed.Id);
+                check(rejected is { Ambiguous: true, Observation: null }, "配准偏移、明暗不符或缺少登记时不能沿用历史地下层");
+            }
+            using var same = new MapAtlasSet(root, [surface, placed, placed with { Id = duplicate.Id,
+                Placement = placed.Placement! with { GroupId = "42" } }]);
+            check(same.Search(cut, false, false, placed.Id) is { Ambiguous: true, Observation: null },
+                "同位异组的第三张图有同样地标时不能消除歧义");
+            using var ground = Hud(corridor, new Rect(136, 140, 240, 240));
+            using var region = new Mat(ground, new Rect(15, 15, 210, 210));
+            Cv2.Resize(region, cut, new(142, 142), interpolation: InterpolationFlags.Area);
+            var back = overlap.Search(cut, false, false, placed.Id);
+            check(back.MapId == surface.Id && IsPosition(back, 256, 260),
+                "传送回共用走廊的地表时不受先前地下层影响");
+        }
+
         using (var fast = new MapAtlasSet(root, [leader, neighbor, .. outside]))
         using (var full = new MapAtlasSet(root, [leader, neighbor, .. outside]) { UseCandidatePriority = false })
         {
@@ -314,6 +370,20 @@ internal static class MultiMapChecks
             using var competing = new MapAtlasSet(root, [leader, uncertain, .. outside]);
             var result = competing.Search(small, false, false, null);
             check(result.Candidates.Count == 6, "通道明暗相同或楼层登记位置偏移时仍比较其余场景");
+        }
+        // 两个图组只共享部分地标，较多的地标不能消除同一落点、同一明暗图的歧义。
+        using (var shared = Hud(upper, new Rect(138, 140, 240, 240)))
+        using (var compact = new Mat(shared, new Rect(66, 66, 108, 108)))
+        using (var overlap = new MapAtlasSet(root, [leader, neighbor with { Id = duplicate.Id,
+                   Placement = duplicate.Placement, TerrainContrastPath = leader.TerrainContrastPath }]))
+        {
+            var seen = new List<MapCropComparison>();
+            var result = overlap.Search(compact, false, false, leader.Id, compared: seen.Add);
+            check(result is { Ambiguous: true, Observation: null }
+                && seen.Any(c => c.Layers is { Count: 2 } && c.Layers.All(t => t.Inliers > 0)
+                    && c.Layers.Max(t => t.Inliers) - c.Layers.Min(t => t.Inliers) >= 6
+                    && c.Layers.Max(t => t.Inliers) >= 1.3 * c.Layers.Min(t => t.Inliers)),
+                "异组同位小图辨不清地形时，不能按地标数量或上次楼层打破平局");
         }
         using (var landing = new MapAtlasSet(root, [leader, neighbor, duplicate, .. outside]))
         {
@@ -584,6 +654,90 @@ internal static class MultiMapChecks
         check(tracker.Locate(frame, locator, true, true, 100, fixedPlayerCenter: true) == null
             && tracker.MatchState == "full_map" && !tracker.HasFreshReference(100),
             "整窗已锁定且地形不动时，打开大地图也清除旧位置");
+    }
+
+    private static void CheckLayerEdges(Action<bool, string> check)
+    {
+        static MapTerrainContrast.Evidence Texture(int cells, float contrast, float tone) =>
+            new(.84, Enumerable.Range(0, 80).Select(i =>
+            {
+                var detail = i % 2 == 0 ? 18 : -18;
+                return new MapTerrainContrast.Sample(detail, contrast * detail, i % cells, 110, tone);
+            }).ToArray(), 4, .84);
+        var clipped = new MapTerrainContrast.Evidence(.83, new MapTerrainContrast.Sample[80], 5, .72);
+        var clear = Texture(5, 1, 112);
+        check(MapTerrainContrast.MatchesUncoveredEdges(clear, clipped)
+            && !MapTerrainContrast.MatchesUncoveredEdges(clipped, clear),
+            "边界外的真实多区域地形能区分裁边不同的楼层");
+        check(!MapTerrainContrast.MatchesUncoveredEdges(Texture(1, 1, 112), clipped)
+            && !MapTerrainContrast.MatchesUncoveredEdges(Texture(5, -1, 112), clipped)
+            && !MapTerrainContrast.MatchesUncoveredEdges(Texture(5, 1, 155), clipped)
+            && !MapTerrainContrast.MatchesUncoveredEdges(clear, clear with { CoverageScore = .72 }),
+            "单个图标、反向纹理、通道亮度冲突和两层共有的区域不能解除楼层冲突");
+    }
+
+    private static void CheckCompressedHud(MapAtlasSet atlases, string upper, string lower, Mat a, Mat b,
+        Action<bool, string> check)
+    {
+        // 直径 56 的小窗，圆心故意偏离常见的游戏布局。同一落点使用两套独立地形。
+        using var frame = new Mat(720, 1280, MatType.CV_8UC3, Scalar.All(60));
+        using var inset = new Mat(frame, new Rect(81, 43, 64, 64));
+        Point[] arrow = [new(31, 29), new(34, 34), new(31, 33), new(29, 34)];
+        void Paint(Mat terrain, bool ring = true, bool player = true, bool flat = false, int radius = 28)
+        {
+            using var crop = new Mat(terrain, new Rect(204, 164, 192, 192));
+            using var gray = new Mat();
+            Cv2.CvtColor(crop, gray, ColorConversionCodes.BGR2GRAY);
+            Cv2.Resize(gray, gray, inset.Size(), interpolation: InterpolationFlags.Area);
+            Cv2.CvtColor(gray, inset, ColorConversionCodes.GRAY2BGR);
+            if (ring) Cv2.Circle(inset, new(32, 32), radius, Scalar.White, 1);
+            if (!player) return;
+            Cv2.FillPoly(inset, [arrow], new Scalar(250, 220, 25));
+            if (!flat) Cv2.Line(inset, new(31, 29), new(31, 33), new Scalar(205, 194, 48));
+        }
+
+        Paint(a);
+        var comparisons = new List<MapCropComparison>();
+        var start = atlases.Search(frame, true, true, null, compared: comparisons.Add);
+        check(start.MapId == upper && IsPosition(start, 300, 260) && start.Observation!.Region.Width is >= 60 and <= 64
+            && comparisons.Any(t => t.Scale == 3), "小窗六像素箭身通过圆周和地形核对，三倍取点仍输出原图坐标");
+        var seed = start.Observation! with { Location = start.Observation!.Location with { MapId = upper } };
+        Paint(b);
+        var arrived = atlases.VerifyCurrentFrame(frame, seed, true, () => false);
+        check(arrived?.MapId == lower && IsPosition(arrived, 300, 260), "极小地图跨层复核不会沿用相同坐标的旧楼层");
+        Paint(b, flat: true);
+        check(atlases.Search(frame, true, true, upper).Observation == null
+            && atlases.VerifyCurrentFrame(frame, seed, true, () => false)?.Observation == null,
+            "极小地图中的纯色图标不能借地形和历史箭心定位");
+        Paint(b, player: false);
+        check(atlases.Search(frame, true, true, upper).Observation == null
+            && atlases.VerifyCurrentFrame(frame, seed, true, () => false)?.Observation == null,
+            "极小地图缺少箭头时不补点");
+        Paint(b, ring: false);
+        check(atlases.Search(frame, true, true, upper).Observation == null, "缺少圆周的微小亮青图形不触发地形搜索");
+        Paint(a, radius: 23);
+        var narrow = atlases.Search(frame, true, true, null);
+        check(narrow.MapId == upper && IsPosition(narrow, 300, 260)
+            && narrow.Observation!.Region.Width is >= 54 and < 64, "直径 46 像素的圆框按实测比例裁切并定位");
+        var narrowHint = narrow.Observation! with { Location = narrow.Observation!.Location with { MapId = upper } };
+        Paint(b, radius: 23);
+        var newFloor = atlases.VerifyCurrentFrame(frame, narrowHint, true, () => false);
+        check(newFloor?.MapId == lower && IsPosition(newFloor, 300, 260),
+            "小于 64 像素的旧选区可以复核同坐标的异层传送");
+        // 实心图标也可能贴在可定位的地形和圆框上。它不能提供位置或复用一次成功的箭心。
+        foreach (var half in new[] { 4, 5, 6 })
+        {
+            Paint(a, player: false);
+            Cv2.FillConvexPoly(inset, [new Point(32, 32 - half), new(32 + half, 32 + half), new(32 - half, 32 + half)],
+                new Scalar(250, 220, 25));
+            check(MinimapDetector.IsMapSymbol(inset, new(32, 32))
+                && atlases.Search(frame, true, true, upper).Observation == null
+                && atlases.VerifyCurrentFrame(frame, seed, true, () => false)?.Observation == null,
+                $"排除 {2 * half + 1} 像素实心三角，不借助旧箭心定位");
+        }
+        frame.SetTo(Scalar.Black);
+        check(atlases.VerifyCurrentFrame(frame, seed, true, () => false)?.Observation == null,
+            "极小地图传送黑屏不复用旧位置");
     }
 
     private static void CheckRotatingAnchor(Mat atlas, Rect region, Action<bool, string> check)

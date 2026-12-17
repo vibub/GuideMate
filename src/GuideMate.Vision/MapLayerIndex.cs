@@ -40,8 +40,31 @@ internal sealed class MapLayerIndex
             if (other.Id != id) yield return other.Id;
     }
 
-    // 把本帧解出的完整几何变换投到同组楼层，不能直接拿两张裁边不同的底图像素互比。
+    // 把本帧解出的完整几何变换投到另一张底图，不能直接拿裁边不同的底图像素互比。
     // 投影只用于查找反证。它不具备独立地标，不能充当定位结果或下一帧历史。
+    public static MapLocation Project(MapLocation location, MapLayerPlacement from, MapLayerPlacement to)
+    {
+        var scale = to.PixelsPerUnit / from.PixelsPerUnit;
+        var origin = to.ToPixel(from.ToWorld(new(location.Tx, location.Ty)));
+        return location with { MapId = null, A = location.A * scale, B = location.B * scale,
+            Tx = origin.X, Ty = origin.Y };
+    }
+
+    public IEnumerable<(MapAsset Layer, MapLocation Pose)> ProjectFromSurface(MapLocation location)
+    {
+        var id = BuiltInMapAssets.SurfaceMap.Id;
+        if (!_maps.TryGetValue(id, out var surface) || !IsSurface(surface)) yield break;
+        foreach (var other in Near(location with { MapId = id }, currentFix: true).Take(6))
+        {
+            var layer = _maps[other];
+            if (layer.Placement is not { } to || layer.TerrainContrastPath == null) continue;
+            var pose = Project(location, Surface, to);
+            var p = pose.Position;
+            if (p.X >= 0 && p.X < layer.Width && p.Y >= 0 && p.Y < layer.Height)
+                yield return (layer, pose);
+        }
+    }
+
     public IEnumerable<(MapAsset Layer, MapLocation Pose)> ProjectSiblings(string id, MapLocation location)
     {
         if (_maps[id].Placement is not { } from) yield break;
@@ -51,12 +74,12 @@ internal sealed class MapLayerIndex
             if (layer.Placement is not { } to || to.Floor == from.Floor || layer.TerrainContrastPath == null) continue;
             var p = to.ToPixel(from.ToWorld(location.Position));
             if (p.X < 0 || p.X >= layer.Width || p.Y < 0 || p.Y >= layer.Height) continue;
-            var scale = to.PixelsPerUnit / from.PixelsPerUnit;
-            var origin = to.ToPixel(from.ToWorld(new(location.Tx, location.Ty)));
-            yield return (layer, location with { MapId = other, A = location.A * scale, B = location.B * scale,
-                Tx = origin.X, Ty = origin.Y });
+            yield return (layer, Project(location, from, to) with { MapId = other });
         }
     }
+
+    private static bool IsSurface(MapAsset map) => map.Id == BuiltInMapAssets.SurfaceMap.Id
+        && map.Width == BuiltInMapAssets.SurfaceMap.Width && map.Height == BuiltInMapAssets.SurfaceMap.Height;
 
     public IEnumerable<string> Near(MapLocation? location, bool currentFix = false)
     {
@@ -75,8 +98,7 @@ internal sealed class MapLayerIndex
 
         var surface = id == BuiltInMapAssets.SurfaceMap.Id;
         if (!surface && !id.StartsWith(LayerPrefix, StringComparison.Ordinal)) yield break;
-        var from = surface && map.Width == BuiltInMapAssets.SurfaceMap.Width
-            && map.Height == BuiltInMapAssets.SurfaceMap.Height ? Surface : map.Placement;
+        var from = IsSurface(map) ? Surface : map.Placement;
         if (from == null)
         {
             foreach (var sibling in Siblings(id)) yield return sibling;

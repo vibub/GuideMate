@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Cv = OpenCvSharp;
@@ -79,6 +80,20 @@ public sealed partial class MainWindow
     }
 
     private static byte[] DecodeCanvasFrame(string data) => Convert.FromBase64String(data[(data.IndexOf(',') + 1)..]);
+
+    private static Cv.Mat DecodeMapCanvas(string data)
+    {
+        // 直接读取数据网址内的字符。整帧检索时不再额外复制一份大字符串和 JPEG 数组。
+        var input = data.AsSpan(data.IndexOf(',') + 1);
+        var buffer = ArrayPool<byte>.Shared.Rent(input.Length / 4 * 3);
+        try
+        {
+            if (!Convert.TryFromBase64Chars(input, buffer, out var length) || length == 0)
+                throw new FormatException("无法解码地图截图。");
+            return Cv.Cv2.ImDecode(buffer.AsSpan(0, length), Cv.ImreadModes.Color);
+        }
+        finally { ArrayPool<byte>.Shared.Return(buffer); }
+    }
 
     private static Cv.Mat DecodeOnlinePreview(OnlineFrameCapture capture, ArrowRegion? region, bool mapDetail, out int detailPixels)
     {

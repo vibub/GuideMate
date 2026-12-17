@@ -36,6 +36,21 @@ python scripts/Score-MapCorpus.py "$r/replay.jsonl" --dual "$r/dual-1.jsonl" "$r
 
 在 `single` 后单独加 `--without-spatial` 或 `--without-rim`，可对照空间候选和圆弧入口。连续回放末尾加 `--without-history`，只会清除短时地形窗口，仍会使用本路已确认的楼层位置。默认 CI 使用合成样本。增加攻略时按整集划分参考与留出集，保留负例；缺少位置或楼层证据的样本保留空标签。增删评分样本时另建版本，使历次报告可以按原清单复算。
 
+### 比较资源占用
+
+`--map-corpus` 保持逐帧 JSONL 输出。标准错误的最后一行另有一条 JSON 进程统计。比较两版时使用相同清单、缓存和 Release 配置，每轮启动独立进程，新旧交替串行运行。双路测试由同一进程同时处理攻略和模拟游戏侧，两路共享索引。比较识别结果时，还要用上面的独立评分器检查漏帧、负例和时限。下面示例使用 v1 缓存。复现 2026-12-17 的对照时，两版均使用下文准备好的分层缓存 `"$l/profile"`。
+
+```powershell
+& $v --map-corpus "$c/dual.json" "$c/profile" dual > "$r/dual.jsonl" 2> "$r/dual.stderr"
+if ($LASTEXITCODE) { throw '双路回放失败' }
+Get-Content "$r/dual.stderr" -Tail 1 | ConvertFrom-Json
+```
+
+- `readyMs` 和 `readyMiB` 记录读取清单、检查缓存并预热后的耗时与工作集。
+- `replayMs` 为回放经过时间，`replayCpuMs` 为回放期各线程累计的 CPU 时间，均含读图、摘要校验、解码、识别及逐帧输出。两者都排除预热。`processCpuMs` 包括启动与预热。
+- `peakMiB` 是进程峰值工作集。`finalMiB`、`finalPrivateMiB`、`threads` 分别是回放结束、释放索引前的工作集、专用内存和线程数。`replayAllocatedMiB` 是回放期间的托管分配总量，含已经回收的对象，不含原生矩阵。
+- 测试进程不包括随引主窗口、WebView2、游戏、桌面抓图与浮层绘制。`diagnose` 和 `game` 还可能执行已知选区对照，请保持测试模式一致。
+
 ## 分层与传送 v2
 
 沿用上面的 Release 构建和 `$v`、`$w`。新建独立的 `profile`，保留 v1 的旧缓存作对照。现成的原片、截图和索引可以复用。重复计时直接从回放命令开始。每次生成底图抽查需要空的 `terrain` 目录。生成器核对地图包的长度和 SHA-512。
@@ -94,6 +109,8 @@ python scripts/Score-MapCorpus.py "$r2/insets.jsonl" --manifest $m --probes inse
 `teleports.json` 用 v2 五个分集中每个已知图层按时间排序的中间一张正例，偶数张时取靠后的一张。12 个固定落点分成 66 对，每对往返各一次，送帧时刻与上述同坐标切换一致。只把图片、摘要、路线和回放时间交给识别程序。评分从原清单独立取楼层和近似位置，坐标偏差按底图比例折算后超过 8 个原片小地图像素也计错。这样能发现地表远距离传送后仍沿用旧位置的情况。输出同时记录首张新图就显示目标的次数、错图层和错位置的帧数。
 
 `--game-age` 将预先解码的原片送入游戏侧识别入口。保留每一步的输入，实际搜索较慢时推迟后续采样，最小采样间隔为 80 ms。原清单的 `Ms` 仍标识测试步骤，`sampleMs` 是计入前面各步耗时后的模拟采样时刻，`gameAgeMs` 是这一步的实际处理图龄。评分会拒绝显示超过 500 ms 的位置。另看 `gameTiming` 的 `firstFixes` 和 `firstFixP50Ms`、`firstFixP95Ms`，它们只统计第二步已锁定起点、截至首次正确落点从未出错的路线，从第一张目标图送入开始计时。不包含实际采集、预取、系统调度和绘制。
+
+连续回放中的 `TemporalMatchMs` 只记录地形帧间匹配耗时，整帧视觉耗时见 `visionMs`。`heading` 和 `headingConfidence` 记录本帧箭头方向及其置信度，返回方向不代表已有独立朝向真值。
 
 前面的传送测试会重复使用起点或终点的同一张图片。要核对落地后继续移动的情况，另取每个地点 0、100、200、300、1,000 ms 的五张原片。以下命令只生成这 60 张图及回放清单，无需重建分层索引。
 
@@ -172,7 +189,7 @@ foreach ($mode in 'single','game') {
 
 ## 模拟窗口尺寸和双路耗时
 
-用 v1 至 v3 原片额外测试窗口缩放。将完整视频帧等比缩到模拟窗口宽高的 40%，放在灰底左上角。720p 时左、上偏移分别是 42 和 16 像素，其他高度按比例变化。识别程序自行寻找箭心和圆周。部分原来就很小的 HUD 会缩到约 55 像素。v4 直接测原片，避免重复缩小。
+用 v1 至 v3 原片额外测试窗口缩放。将完整视频帧等比缩到模拟窗口宽高的 40%，放在灰底左上角。720p 时左、上偏移分别是 42 和 16 像素，其他高度按比例变化。识别程序自行寻找箭心和圆周。部分原来就很小的 HUD 会缩到约 55 像素。v4 以原尺寸为主，另和 v5 一起做 720p 缩窗压力测试。两种口径分开计分。
 
 ```powershell
 foreach ($h in 720,1080,1440) {
@@ -187,6 +204,10 @@ foreach ($h in 720,1080,1440) {
     python scripts/Score-MapCorpus.py "$r2/hud-${h}-v2.jsonl" --manifest $m --moving-teleports "$r2/moving-$h.jsonl"
     python scripts/Score-MapCorpus.py "$r2/hud-${h}-v3.jsonl" --manifest $m3
 }
+& $v --map-corpus "$f4/frames.json" "$l/profile" hud-720 > "$r2/hud-720-v4.jsonl"
+& $v --map-corpus "$f5/frames.json" "$l/profile" hud-720 > "$r2/hud-720-v5.jsonl"
+python scripts/Score-MapCorpus.py "$r2/hud-720-v4.jsonl" --manifest $m4
+python scripts/Score-MapCorpus.py "$r2/hud-720-v5.jsonl" --manifest $m5
 ```
 
 双路并行时攻略侧读取原片，游戏侧读取模拟窗口。单帧 `hud` 将坐标偏差换算成模拟窗口中的小地图像素。传送测试沿用更严格的原片像素门槛，方便跨尺寸比较。日志中 `UsedChroma` 表示该轮用色差和去图标后的明暗共同检索。评分器按清单重算命中，混用窗口高度、过期位置、漏行或重复帧均会导致校验失败。对照其他构建时保留相同的回放入口、清单与分层索引，在对应评分命令后追加 `--compare` 和同一尺寸的单帧日志路径。

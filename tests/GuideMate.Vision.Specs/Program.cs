@@ -4,6 +4,8 @@ using GuideMate.Core;
 using GuideMate.Vision;
 using OpenCvSharp;
 
+VisionRuntime.ConfigureWorkers();
+
 if (args.Length == 2 && args[0] == "--map-overlap-switches")
 {
     MapCorpus.CheckOverlap(args[1]);
