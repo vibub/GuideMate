@@ -84,7 +84,7 @@
 
 ## 验证边界
 
-本轮按原片帧、连续路线、同坐标跨层传送、缺底图的相对位置分别评分，详见[回放结果与漏检记录](https://github.com/vibub/GuideMate/blob/main/docs/MAP_CORPUS.md)。本轮没有重新验收原神前台和在线攻略的端到端跟随。下方实机记录属于此前的单独验证。
+本轮按原片帧、连续路线、同坐标跨层传送、缺底图的相对位置分别评分，详见[回放结果与漏检记录](https://github.com/vibub/GuideMate/blob/92a6de50dc83d1e29ecaf9edc26e0dc17179a965/docs/MAP_CORPUS.md)。本轮没有重新验收原神前台和在线攻略的端到端跟随。下方实机记录属于此前的单独验证。
 
 BetterGI 1.0.28 实包可生成 284 张底图的索引，包含 274 个有位置范围的分层，并将 17 张能可靠对齐的阶段图合入对应楼层。使用空之神殿、层岩巨渊地下矿区和荒海遗迹地下两层的真实底图裁剪样本核对地图 ID 和位置。另测试了同版本补装、离线读取和新版损坏回退。
 
@@ -282,4 +282,4 @@ Release 构建及 36 项合成地图检查通过，覆盖箭头遮挡后随地�
 
 ## 影月月攻略长期基准
 
-38 个分集的独立截图、双路耗时、连续回放、跨层传送和旧版漏检归因见[长期基准报告](MAP_CORPUS.md)。[素材校验与复测命令](../samples/genshin/README.md)
+38 个分集的独立截图、双路耗时、连续回放、跨层传送和旧版漏检归因见[长期基准报告](https://github.com/vibub/GuideMate/blob/92a6de50dc83d1e29ecaf9edc26e0dc17179a965/docs/MAP_CORPUS.md)。[素材校验与复测命令](https://github.com/vibub/GuideMate/blob/92a6de50dc83d1e29ecaf9edc26e0dc17179a965/samples/genshin/README.md)

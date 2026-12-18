@@ -29,6 +29,9 @@ if ($LASTEXITCODE -ne 0) { throw 'GuideMate Chrome host publish failed.' }
 $updaterDirectory = Join-Path $publishDirectory 'updater'
 & $sdkCommand publish (Join-Path $projectRoot 'src\GuideMate.Updater\GuideMate.Updater.csproj') -c Release -r win-x64 --self-contained false @publishArguments -o $updaterDirectory
 if ($LASTEXITCODE -ne 0) { throw 'GuideMate updater publish failed.' }
+$brandingDirectory = Join-Path $publishDirectory 'assets/branding'
+New-Item -ItemType Directory -Path $brandingDirectory -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $projectRoot 'assets/branding/guidemate.png') -Destination $brandingDirectory -Force
 Copy-Item -LiteralPath (Join-Path $projectRoot 'chrome-extension') -Destination $publishDirectory -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $projectRoot 'licenses') -Destination $publishDirectory -Recurse -Force
 $scriptDirectory = Join-Path $publishDirectory 'scripts'
