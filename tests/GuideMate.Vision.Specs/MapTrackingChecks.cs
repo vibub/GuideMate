@@ -23,6 +23,9 @@ internal static class MapTrackingChecks
         }
         var watch = Stopwatch.StartNew();
         using var locator = new MapLocator(atlas);
+        CheckMotionScores(Check);
+        CheckColorMotion(locator, Check);
+        CheckLayerTone(locator, Check);
         using var guide = new Mat(atlas, new Rect(360, 250, 240, 240));
         using var player = new Mat(atlas, new Rect(410, 280, 240, 240));
         var guideFix = locator.Locate(guide); var playerFix = locator.Locate(player);
@@ -119,6 +122,18 @@ internal static class MapTrackingChecks
         foreach (var x in new[] { 15, 23 })
             Cv2.Line(autoBlank, new(x, topZoom.Y + 12), new(x, bottomZoom.Y - 12), new Scalar(130, 130, 130));
         Check(MinimapDetector.FindCandidates(autoBlank).Count == 0, "完整大地图缩放条排除青色玩家箭头形成的错误选区");
+        using (var touching = autoBlank.Clone())
+        {
+            using var previousBar = new Mat(touching, new Rect(0, 0, 40, touching.Height));
+            previousBar.SetTo(Scalar.Black);
+            foreach (var y in new[] { 286, 300, 434 })
+                Cv2.Polylines(touching, [new Point[] { new(25, y), new(32, y - 7),
+                    new(39, y), new(32, y + 7) }], true, Scalar.White, 2);
+            Check(!MinimapDetector.IsFullMap(touching), "贴在一起的菱形没有双轨时仍保留地图候选");
+            foreach (var x in new[] { 28, 36 })
+                Cv2.Line(touching, new(x, 312), new(x, 423), Scalar.All(130));
+            Check(MinimapDetector.IsFullMap(touching), "滑块顶到缩放条端点时仍能排除大地图");
+        }
         using (var inset = autoBlank.Clone())
         {
             using var previousBar = new Mat(inset, new Rect(0, 0, 40, inset.Height));
@@ -134,6 +149,17 @@ internal static class MapTrackingChecks
             Check(MinimapDetector.FindCandidates(inset).Count > 0, "对比度不足的双轨不能单独判定大地图");
             Diamond(164);
             Check(MinimapDetector.FindCandidates(inset).Count == 0, "小窗缩放条的两端、滑块和暗双轨同时可见时拒绝大地图");
+            // 传送面板打开后，亮端点在低阈值下融入矩形背景，暗端点只在低阈值下可见。
+            Cv2.Rectangle(inset, new Rect(65, 203, 32, 16), Scalar.All(130), -1);
+            Check(!MinimapDetector.IsFullMap(inset), "亮色背景遮住缩放条端点时不能靠滑块和单个端点排除小地图");
+            dim = Scalar.White;
+            Diamond(207);
+            Check(MinimapDetector.IsFullMap(inset), "跨越明暗地形的缩放条须合并两档端点后核对双轨");
+            using (var singleRail = inset.Clone())
+            {
+                Cv2.Line(singleRail, new(83, 149), new(83, 202), Scalar.Black);
+                Check(!MinimapDetector.IsFullMap(singleRail), "两档亮度都有菱形但缺少另一侧轨道时保留小地图");
+            }
             using var tracking = new MinimapTracker();
             Check(tracking.Locate(inset, locator, true, false, 100) == null
                 && tracking.Diagnostics.AbsoluteFailureStage == "full_map", "单图全窗定位也排除偏移的大地图");
@@ -175,5 +201,117 @@ internal static class MapTrackingChecks
         Console.WriteLine($"Map synthetic checks: {checks}; elapsed {watch.ElapsedMilliseconds} ms (not a game benchmark)");
         return checks;
     }
+    private static void CheckLayerTone(MapLocator locator, Action<bool, string> check)
+    {
+        // 两层共享同一片墙体。缩窗压低通道的明暗差异，普通地形位移仍能匹配。
+        using var source = new Mat(64, 64, MatType.CV_8UC3);
+        var pixels = source.AsSpan<byte>();
+        var random = new Random(578);
+        for (var i = 0; i < pixels.Length; i += 3)
+            pixels.Slice(i, 3).Fill((byte)random.Next(76, 165));
+        Cv2.FillPoly(source, [new Point[] { new(32, 26), new(36, 37), new(32, 35), new(28, 37) }],
+            new Scalar(255, 220, 20));
+
+        var pose = new MapLocation(1, 0, 468, 468, 64, 64, 1) { PlayerPixel = new(32, 32) };
+        bool Rechecks(int zones, int change)
+        {
+            using var altered = source.Clone();
+            var changed = altered.AsSpan<byte>();
+            for (var i = 0; i < zones; i++)
+            {
+                var x = i % 2 == 0 ? 14 : 40;
+                var y = i < 2 ? 15 : 40;
+                for (var v = y; v < y + 9; v++)
+                for (var u = x * 3; u < (x + 10) * 3; u++)
+                    changed[v * 64 * 3 + u] = (byte)(changed[v * 64 * 3 + u] + change);
+            }
+            using var tracker = new MinimapTracker();
+            tracker.AcceptAbsolute(source, locator, new(new(0, 0, 64, 64), pose), 0);
+            var found = tracker.LocateCropped(altered, locator, 100, fixedPlayerCenter: true, allowGlobalSearch: false);
+            check(found != null && tracker.UsedTemporalMatch, "相近通道的明暗变化仍有可靠的零位移支持");
+            return tracker.LayerAppearanceChanged;
+        }
+        check(!Rechecks(1, 25), "小窗单个标记的明暗变化不触发跨层复核");
+        check(Rechecks(4, 25) && Rechecks(4, -25), "小窗多处通道同向变亮或变暗必须重新核对当前楼层");
+    }
+
+    private static void CheckMotionScores(Action<bool, string> check)
+    {
+        const int side = 128, r = MaskedTerrainMotion.Search.CoarseRadius;
+        using var terrain = new Mat(side, side, MatType.CV_8UC1);
+        using var next = new Mat(terrain.Size(), MatType.CV_8UC1);
+        using var mask = new Mat(terrain.Size(), MatType.CV_8UC1, Scalar.Black);
+        var random = new Random(764);
+        random.NextBytes(terrain.AsSpan<byte>());
+        var search = new MaskedTerrainMotion.Search(terrain, mask, side);
+        var scores = new double[2 * r + 1, 2 * r + 1];
+        // 同一帧反复改变遮挡程度，平坦像素计零，遮挡像素不计入分母。
+        for (var pass = 0; pass < 5; pass++)
+        {
+            random.NextBytes(next.AsSpan<byte>());
+            if (pass == 1) next.SetTo(Scalar.Black);
+            if (pass >= 2) Cv2.Rectangle(mask, new Rect(0, 0, pass == 4 ? side : pass * 30, side), Scalar.White, -1);
+            search.SetCurrent(pass == 0 ? terrain : next, mask);
+            search.ScoreGrid(scores);
+            var same = search.HasTexture;
+            for (var y = -r; y <= r; y++)
+            for (var x = -r; x <= r; x++)
+                same &= scores[y + r, x + r] == search.Score(x, y);
+            check(same && (pass != 0 || scores[r, r] > .99) && (pass != 1 || scores[r, r] == 0)
+                && (pass != 4 || scores[r, r] == -1), $"地形粗搜索第 {pass + 1} 组逐个核对全部位移和遮挡分母");
+        }
+    }
+
+    private static void CheckColorMotion(MapLocator locator, Action<bool, string> check)
+    {
+        // 底色和短线的灰度均为 95，只有左上方的一小块亮纹能给出灰度位移。
+        // 分开移动两种纹理，检验色差搜索没有直接沿用灰度候选。
+        static Mat Crop(int grayDx, int colorDx, bool player = true, int light = 0)
+        {
+            var crop = new Mat(64, 64, MatType.CV_8UC3, Scalar.All(95 + light));
+            for (var i = 0; i < 200; i++)
+            {
+                var x = 6 + i * 13 % 51 + colorDx;
+                var y = 6 + (i * i * 11 + 23 * i) % 53;
+                Cv2.Line(crop, new(x, y), new(x + i % 7 - 3, y + i * 6 % 9 - 4),
+                    new Scalar(55 + light, 95 + light, 110 + light));
+            }
+            for (var i = 0; i < 22; i++)
+            {
+                var x = 15 + i * 7 % 14 + grayDx;
+                var y = 15 + (i * 11 + i * i * 5) % 12;
+                Cv2.Line(crop, new(x, y), new(x + i % 6 - 3, y + i * 5 % 7 - 3), Scalar.All(129 + light));
+            }
+            if (player)
+                Cv2.FillPoly(crop, [new Point[] { new(32, 26), new(36, 37), new(32, 35), new(28, 37) }],
+                    new Scalar(255, 220, 20));
+            return crop;
+        }
+
+        using var reference = Crop(0, 0);
+        using var moved = Crop(2, 2);
+        using var original = moved.Clone();
+        using var tracker = new MinimapTracker();
+        var pose = new MapLocation(1, 0, 468, 468, 64, 64, 1) { PlayerPixel = new(32, 32) };
+        tracker.AcceptAbsolute(reference, locator, new(new(0, 0, 64, 64), pose), 0);
+        MinimapObservation? Read(Mat frame, int time, bool game = true)
+            => tracker.LocateCropped(frame, locator, time, fixedPlayerCenter: game, allowGlobalSearch: false);
+
+        var hit = Read(moved, 50);
+        check(hit != null && tracker.UsedTemporalMatch && Math.Abs(hit.Location.Tx - 466) < .1
+            && Math.Abs(hit.Location.Ty - 468) < .1, "小窗灰度支持范围不足时，色差独立验证本帧位移");
+        using var conflict = Crop(2, -2);
+        using var otherLayer = Crop(2, 2, light: 40);
+        using var hidden = Crop(2, 2, player: false);
+        using var blank = new Mat(reference.Size(), reference.Type(), Scalar.Black);
+        check(Read(conflict, 90) == null && Read(otherLayer, 130) == null,
+            "色差位移和灰度不符或对齐后楼层明暗改变时拒绝跟踪");
+        check(Read(hidden, 170) == null && Read(blank, 210) == null && Read(moved, 250, game: false) == null,
+            "没有本帧玩家、黑帧及非固定中心的攻略不启用小窗色差复核");
+        check(Read(moved, 290) == hit && moved.AsSpan<byte>().SequenceEqual(original.AsSpan<byte>()),
+            "失败后仍从绝对参考独立复核，重复查询不改写输入图像");
+        check(Read(moved, 2600) == null && !tracker.UsedTemporalMatch, "旧色差参考不能延长绝对定位有效期");
+    }
+
     private static double Distance(MapPoint a, MapPoint b) => Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2));
 }

@@ -6,6 +6,8 @@
 
 [复核清单 v3](../../tests/GuideMate.Vision.Specs/Fixtures/map-validation-v3.json) 从以上 12 个分集各另抽 10 个时刻。它保留首次回放前固定的图层和近似位置，供复测首帧耗时、密集标记及弱纹理地形。从同一分集抽出的新时刻不能用于估计未知路线的识别率。
 
+[扩展回归 v6](../../tests/GuideMate.Vision.Specs/Fixtures/map-holdout-v6.json) 包含 16 段，曾用于排查大地图误报、地表与地下重叠、方向文字遮挡和弱纹理跟踪。[留验 v7](../../tests/GuideMate.Vision.Specs/Fixtures/map-holdout-v7.json) 又从 30 个分集各抽一段，没有用它选择识别参数。两批都从已有原片另取时段，不能代表全新路线或其他作者。
+
 ## 基础基准 v1
 
 从仓库根目录使用 PowerShell 7、Python 3.11 以上、.NET 10 和清单末尾所列的 FFmpeg 构建。FFmpeg 或网站转码发生变化时，脚本会指出哈希不同的素材。已有原片可直接放入 `media` 并去掉 `--fetch`。在已有完整样本的机器上，可以直接从回放命令开始。
@@ -38,7 +40,7 @@ python scripts/Score-MapCorpus.py "$r/replay.jsonl" --dual "$r/dual-1.jsonl" "$r
 
 ### 比较资源占用
 
-`--map-corpus` 保持逐帧 JSONL 输出。标准错误的最后一行另有一条 JSON 进程统计。比较两版时使用相同清单、缓存和 Release 配置，每轮启动独立进程，新旧交替串行运行。双路测试由同一进程同时处理攻略和模拟游戏侧，两路共享索引。比较识别结果时，还要用上面的独立评分器检查漏帧、负例和时限。下面示例使用 v1 缓存。复现 2026-12-17 的对照时，两版均使用下文准备好的分层缓存 `"$l/profile"`。
+`--map-corpus` 保持逐帧 JSONL 输出。标准错误的最后一行另有一条 JSON 进程统计。比较两版时使用相同清单、缓存和 Release 配置，每轮启动独立进程，新旧交替串行运行。双路测试由同一进程同时处理攻略和模拟游戏侧，两路共享索引。比较识别结果时，还要用上面的独立评分器检查漏帧、负例和时限。下面示例使用 v1 缓存。复现 2026-12-17 或 2026-12-20 至 2026-12-21 的对照时，两版均使用下文准备好的分层缓存 `"$l/profile"`。
 
 ```powershell
 & $v --map-corpus "$c/dual.json" "$c/profile" dual > "$r/dual.jsonl" 2> "$r/dual.stderr"
@@ -47,6 +49,8 @@ Get-Content "$r/dual.stderr" -Tail 1 | ConvertFrom-Json
 ```
 
 - `readyMs` 和 `readyMiB` 记录读取清单、检查缓存并预热后的耗时与工作集。
+- `verifiedMs` 记录预热前的准备时间，包含读取输入清单及校验地图文件。`ReadSamplesMs`、`BuildSamplesMs` 是候选数据读取和建树耗时，`ReadMs`、`DecodeMs`、`BuildMs` 是地表关键点读取、描述子图片解码和建树耗时。地表和候选索引并行准备，各段时间不能相加当作启动总时长。
+- `IdleLayerBytes` 和 `TerrainBytes` 只统计回放结束时可淘汰的闲置索引和地形明暗图，按字节计。常驻索引、正在使用的资源和分配器开销不在这两项内。
 - `replayMs` 为回放经过时间，`replayCpuMs` 为回放期各线程累计的 CPU 时间，均含读图、摘要校验、解码、识别及逐帧输出。两者都排除预热。`processCpuMs` 包括启动与预热。
 - `peakMiB` 是进程峰值工作集。`finalMiB`、`finalPrivateMiB`、`threads` 分别是回放结束、释放索引前的工作集、专用内存和线程数。`replayAllocatedMiB` 是回放期间的托管分配总量，含已经回收的对象，不含原生矩阵。
 - 测试进程不包括随引主窗口、WebView2、游戏、桌面抓图与浮层绘制。`diagnose` 和 `game` 还可能执行已知选区对照，请保持测试模式一致。
@@ -105,6 +109,53 @@ python scripts/Score-MapCorpus.py "$r2/insets.jsonl" --manifest $m --probes inse
 底图抽查覆盖 274 张分层。每层生成一个定点和两个偏移点，偏移组同时改变缩放、色调、标记和 JPEG 质量。同坐标切换使用 97 对相邻层，两个方向各跑一遍。起点在第 100 ms 检查，第 1100 ms 切层，第 1400 ms 检查终点。统计时单列起点无法锁定、起点已锁定但终点未确认、任意时刻显示错层的路线。各时刻来自回放时钟。
 
 `insets` 复用同坐标切换的 194 个起点。以原箭心为中心，将 142 像素的正方形选区依次裁成 142、130、118、112、106、100 像素。每次清空历史，检验裁掉通道外圈后是否误认成另一层。评分要求每个方向、每种尺寸恰好出现一次。
+
+另有两组独立定位检查。第一组把同坐标切层的 194 个起点缩到 720p。两个方向可能共用一个文件，必须保留清单顺序和重复项。第二组在同一进程内依次访问 274 层，循环四次，检验闲置索引淘汰后的重新载入。每帧仍从空位置开始。末尾的进程统计可用来检查闲置字节数和峰值工作集。
+
+```powershell
+$terrain = (Resolve-Path -LiteralPath "$l/terrain").Path
+$starts = Get-Content -LiteralPath "$terrain/switches.json" -Raw | ConvertFrom-Json |
+    Where-Object { $_.Ms -eq 0 } | ForEach-Object {
+        [ordered]@{ File = Join-Path $terrain $_.File; Group = $_.Bvid; Split = 'switch'
+            Sha256 = $_.Sha256; Expected = $_.Expected }
+    }
+$layers = Get-Content -LiteralPath "$terrain/frames.json" -Raw | ConvertFrom-Json
+$cycles = foreach ($cycle in 0..3) {
+    foreach ($item in $layers) {
+        $copy = $item.PSObject.Copy()
+        $copy.File = Join-Path $terrain $item.File
+        $copy.Split = "cycle-$cycle"
+        $copy
+    }
+}
+if ($starts.Count -ne 194 -or $cycles.Count -ne 1096) { throw '分层样本不完整' }
+$starts | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$r2/starts.json" -Encoding utf8NoBOM
+$cycles | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$r2/cycles.json" -Encoding utf8NoBOM
+& $v --map-corpus "$r2/starts.json" "$l/profile" hud-720 > "$r2/starts.jsonl" 2> "$r2/starts.stderr"
+& $v --map-corpus "$r2/cycles.json" "$l/profile" single > "$r2/cycles.jsonl" 2> "$r2/cycles.stderr"
+```
+
+另将每层的定点、两个偏移点和同坐标切层序列整体缩到 720p、1080p 和 1440p，按游戏侧时限检查独立定位与切换。临时清单只隐藏预期楼层，保留原图路径、帧序、时间戳和散列。这样旧程序即使在中途判错楼层也能跑完，评分再对照 v2 原始清单。独立起点命中与完成双向切换分别计数。
+
+```powershell
+$blind = Get-Content -LiteralPath "$terrain/switches.json" -Raw | ConvertFrom-Json | ForEach-Object {
+    [ordered]@{ File = Join-Path $terrain $_.File; Bvid = $_.Bvid; Part = $_.Part
+        Ms = $_.Ms; Sha256 = $_.Sha256 }
+}
+if ($blind.Count -ne 1358) { throw '切换序列不完整' }
+$blind | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$r2/blind-switches.json" -Encoding utf8NoBOM
+& $w --map-sequences "$r2/blind-switches.json" "$l/profile" --game-age > "$r2/switches-game.jsonl"
+python scripts/Score-MapCorpus.py "$r2/single.jsonl" --manifest $m --switches "$r2/switches-game.jsonl"
+foreach ($h in 720,1080,1440) {
+    & $v --map-corpus "$l/frames.json" "$l/profile" "hud-$h" > "$r2/layers-hud-$h.jsonl"
+    & $v --map-corpus "$terrain/frames.json" "$l/profile" "hud-$h" > "$r2/fixed-hud-$h.jsonl"
+    & $v --map-corpus "$terrain/offsets.json" "$l/profile" "hud-$h" > "$r2/offsets-hud-$h.jsonl"
+    python scripts/Score-MapCorpus.py "$r2/fixed-hud-$h.jsonl" --manifest $m --probes fixed
+    python scripts/Score-MapCorpus.py "$r2/offsets-hud-$h.jsonl" --manifest $m --probes offsets
+    & $w --map-sequences "$r2/blind-switches.json" "$l/profile" --game-age "hud-$h" > "$r2/switches-hud-$h.jsonl"
+    python scripts/Score-MapCorpus.py "$r2/layers-hud-$h.jsonl" --manifest $m --switches "$r2/switches-hud-$h.jsonl"
+}
+```
 
 `teleports.json` 用 v2 五个分集中每个已知图层按时间排序的中间一张正例，偶数张时取靠后的一张。12 个固定落点分成 66 对，每对往返各一次，送帧时刻与上述同坐标切换一致。只把图片、摘要、路线和回放时间交给识别程序。评分从原清单独立取楼层和近似位置，坐标偏差按底图比例折算后超过 8 个原片小地图像素也计错。这样能发现地表远距离传送后仍沿用旧位置的情况。输出同时记录首张新图就显示目标的次数、错图层和错位置的帧数。
 
@@ -187,30 +238,109 @@ foreach ($mode in 'single','game') {
 
 `transfer` 按地图和楼层统计，`transferHud` 另列位置误差与图龄。地图正确但位置偏离超过 8 个小地图像素的画面列入 `outliers`。未评分画面即使输出位置也不计入正确数，输出数量见 `unscoredOutputs`。复核前后版本时传入 `--compare`，两份日志使用相同的原图和入口。
 
+## 高清原片扩展回归 v6 与留验 v7
+
+每段保留原生 720p 或 1080p 画面，间隔 100 毫秒取 21 帧。从同一段每 500 毫秒取一帧做独立定位，每次清空历史。两组有重合，不能相加算作独立样本。视频沿用 v1 与 v2，清单保留视频和 PNG 的 SHA-256。
+
+| 清单 | 连续帧 | 独立定位 | 正例 | 负例 | 未评分 | 参考位置 | 参考朝向 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [v6](../../tests/GuideMate.Vision.Specs/Fixtures/map-holdout-v6.json) | 336 | 80 | 66 | 14 | 0 | 61 | 60 |
+| [v7](../../tests/GuideMate.Vision.Specs/Fixtures/map-holdout-v7.json) | 630 | 150 | 118 | 20 | 12 | 118 | 112 |
+
+- v6 的空之神殿只核对地图。连续回放有一帧转场没有标注。v6 初测发现大地图缩放滑块抵达端点时会漏判双轨，以及天火之冠的小窗图层冲突。这批片段用于修正，列作回归。
+- v7 包含 24 段 720p 和 6 段 1080p。它们在 v1～v6 的相同分集中避开已使用时刻，覆盖密集标记、冰壁、相似楼层、过场及箭头缩小。古月风暴研究所冰壁、月之暗面的小地图、秋分山西侧的重叠层等证据不足，保留空标签。连续回放有 494 帧正例、79 帧负例和 57 帧未评分。
+- 参考坐标来自独立配准。指定地区与候选楼层，按多个尺度对原片提取 SIFT 特征，用暴力近邻和相似变换核对地标分布、投影及画面通道明暗。至少两个不同尺度的落点一致时，把坐标换算到原片箭心，取中位数。朝向以正北为 0°、顺时针为正。按青色箭身轮廓估计箭尾中点到箭尖的角度，人工核对方向，再要求至少两组色带估计相差不超过 5°。只有地图正确且输出可信方向的帧参与角度误差统计，同时列出标注总数、有效方向数及不超过 15° 的数量。
+
+以下命令复用上文的 `$c`、`$l`、`$r2`、`$v`、`$w`。为让旧版本在错误帧后也能完成回放，另存一份不含期望楼层的连续输入。两版都用同一份输入，评分时从正式清单读取真值，复核逐帧摘要、时序、过期与错层。要在发生首个错误时中止，可直接传入原始 `sequences.json`。
+
+```powershell
+foreach ($n in 6,7) {
+    $manifest = "tests/GuideMate.Vision.Specs/Fixtures/map-holdout-v$n.json"
+    $folder = "$l/holdout-v$n"
+    python scripts/Prepare-MapCorpus.py --manifest $manifest --media "$c/media" "$l/media" --output $folder
+    if ($LASTEXITCODE) { throw '未能校验原片或截图' }
+    $blind = "$folder/sequences-blind.json"
+    Get-Content -LiteralPath "$folder/sequences.json" -Raw | ConvertFrom-Json |
+        Select-Object -Property * -ExcludeProperty expected | ConvertTo-Json -Depth 8 |
+        Set-Content -LiteralPath $blind -Encoding utf8NoBOM
+    & $w --map-sequences $blind "$l/profile" > "$r2/sequence-v$n.jsonl"
+    foreach ($mode in 'single','hud-720','hud-1080','hud-1440') {
+        $label = "$r2/$mode-v$n"
+        & $v --map-corpus "$folder/frames.json" "$l/profile" $mode > "$label.jsonl" 2> "$label.stderr"
+        $extra = @(if ($mode -ne 'single') { $mode })
+        & $w --map-sequences $blind "$l/profile" --game-age @extra > "$label-track.jsonl"
+        python scripts/Score-MapCorpus.py "$label.jsonl" --manifest $manifest --sequences "$label-track.jsonl"
+    }
+    python scripts/Score-MapCorpus.py "$r2/single-v$n.jsonl" --manifest $manifest --sequences "$r2/sequence-v$n.jsonl"
+}
+```
+
+新旧两版各跑同一组输入，评分时用 `--compare` 指向旧版同一模式的结果。`regressions` 列出旧版定位成功、新版丢失或出错的正例。`positionRegressions` 检查原先在 8 像素内的参考点，`freshPositionRegressions` 再加入显示时限。`headingError.regressions` 比较方向达标样本。`changedUnscoredOutputs` 单列未标注画面上的地图输出变化，不计入正确率。
+
+连续序列按原片像素报告 `positions`。缩窗另列 `hudPositions`，换算比例与独立定位相同。`firstFix` 从每段首张有正例标注的游戏帧送入开始，计到首个正确位置交付，包含两帧确认。未定位的分集单列在 `missing`。`tracking` 只统计已有正例标注、地图正确且通过地形位移跟踪的帧，不混入首次定位和全图重搜耗时。
+
+`continuity` 按片源顺序区分首次确认和跟踪中断。新片段、切层、插黑、负例或空标签后重新开始统计。`waitingFrames` 是这一段首次正确交付前未能正确显示的正例帧数，整段都未确认时也计入。首次正确交付后，同层正例上连续一次或多次没有正确位置算作一个缺口。`gaps`、`lostFrames`、`longestFrames` 分别给出缺口次数、缺失帧数和最长连续缺失帧数。原片按 100 毫秒采样，单个片段结束时尚未恢复的缺口只算到最后一帧。实机显示时长还受采集和调度影响。
+
 ## 模拟窗口尺寸和双路耗时
 
-用 v1 至 v3 原片额外测试窗口缩放。将完整视频帧等比缩到模拟窗口宽高的 40%，放在灰底左上角。720p 时左、上偏移分别是 42 和 16 像素，其他高度按比例变化。识别程序自行寻找箭心和圆周。部分原来就很小的 HUD 会缩到约 55 像素。v4 以原尺寸为主，另和 v5 一起做 720p 缩窗压力测试。两种口径分开计分。
+双路测试分两组。用 `--dual` 核对 36 对固定样本，用 `--dual-all` 核对完整的 329 对输入。两组都会校验两路文件名、顺序和游戏窗口尺寸。多轮日志中的 `roundP95Ms` 按命令行传入的顺序列出每轮 P95，报告取三轮的中位数。`p95Ms` 仍是所有输入的合并分位数。
+
+用 v1 至 v5 的原片复测窗口缩放，v6 与 v7 的同尺寸复测见上一节。将完整视频帧等比缩到模拟窗口宽高的 40%，放在灰底左上角。720p 时左、上偏移分别是 42 和 16 像素，其他高度按比例变化。识别程序自行寻找箭心和圆周。部分原来就很小的 HUD 会缩到约 55 像素。v4 原片保留录制时的游戏界面比例。原片与三档缩窗分别计分。
 
 ```powershell
 foreach ($h in 720,1080,1440) {
     & $v --map-corpus "$c/frames.json" "$l/profile" "hud-$h" > "$r2/hud-${h}-v1.jsonl"
     & $v --map-corpus "$l/frames.json" "$l/profile" "hud-$h" > "$r2/hud-${h}-v2.jsonl"
     & $v --map-corpus "$f3/frames.json" "$l/profile" "hud-$h" > "$r2/hud-${h}-v3.jsonl"
+    & $v --map-corpus "$f4/frames.json" "$l/profile" "hud-$h" > "$r2/hud-${h}-v4.jsonl"
+    & $v --map-corpus "$f5/frames.json" "$l/profile" "hud-$h" > "$r2/hud-${h}-v5.jsonl"
     foreach ($i in 1..3) {
         & $v --map-corpus "$c/dual.json" "$l/profile" "dual-hud-$h" > "$r2/dual-${h}-$i.jsonl"
+        & $v --map-corpus "$c/frames.json" "$l/profile" "dual-hud-$h" > "$r2/full-dual-${h}-$i.jsonl"
     }
     & $w --map-sequences "$motion/teleports-moving.json" "$l/profile" --game-age "hud-$h" > "$r2/moving-$h.jsonl"
     python scripts/Score-MapCorpus.py "$r2/hud-${h}-v1.jsonl" --dual "$r2/dual-${h}-1.jsonl" "$r2/dual-${h}-2.jsonl" "$r2/dual-${h}-3.jsonl"
+    python scripts/Score-MapCorpus.py "$r2/hud-${h}-v1.jsonl" --dual-all "$r2/full-dual-${h}-1.jsonl" "$r2/full-dual-${h}-2.jsonl" "$r2/full-dual-${h}-3.jsonl"
     python scripts/Score-MapCorpus.py "$r2/hud-${h}-v2.jsonl" --manifest $m --moving-teleports "$r2/moving-$h.jsonl"
     python scripts/Score-MapCorpus.py "$r2/hud-${h}-v3.jsonl" --manifest $m3
+    python scripts/Score-MapCorpus.py "$r2/hud-${h}-v4.jsonl" --manifest $m4
+    python scripts/Score-MapCorpus.py "$r2/hud-${h}-v5.jsonl" --manifest $m5
 }
-& $v --map-corpus "$f4/frames.json" "$l/profile" hud-720 > "$r2/hud-720-v4.jsonl"
-& $v --map-corpus "$f5/frames.json" "$l/profile" hud-720 > "$r2/hud-720-v5.jsonl"
-python scripts/Score-MapCorpus.py "$r2/hud-720-v4.jsonl" --manifest $m4
-python scripts/Score-MapCorpus.py "$r2/hud-720-v5.jsonl" --manifest $m5
 ```
 
-双路并行时攻略侧读取原片，游戏侧读取模拟窗口。单帧 `hud` 将坐标偏差换算成模拟窗口中的小地图像素。传送测试沿用更严格的原片像素门槛，方便跨尺寸比较。日志中 `UsedChroma` 表示该轮用色差和去图标后的明暗共同检索。评分器按清单重算命中，混用窗口高度、过期位置、漏行或重复帧均会导致校验失败。对照其他构建时保留相同的回放入口、清单与分层索引，在对应评分命令后追加 `--compare` 和同一尺寸的单帧日志路径。
+双路并行时攻略侧读取原片，游戏侧读取模拟窗口。单帧 `hud` 将坐标偏差换算成模拟窗口中的小地图像素。传送测试沿用更严格的原片像素门槛，方便跨尺寸比较。日志中 `UsedChroma` 表示该轮用色差和去图标后的明暗共同检索。评分器按清单重算命中，混用窗口高度、漏行或重复帧会导致校验失败。独立定位超时计为失效，游戏连续回放交付超过 500 毫秒的结果会导致校验失败。对照其他构建时保留相同的回放入口、清单与分层索引，在对应评分命令后追加 `--compare` 和同一尺寸的单帧日志路径。
+
+### 缩窗后的连续跟踪与传送
+
+复用上面的独立定位日志和 `$motion`、`$motion4`。v1、v2、v4 的连续清单去掉期望值，只给回放程序原图路径、散列、视频、分集与时间。回放检查 PNG，评分器再按原清单核对帧序和标签。v1 的连续画面没有逐帧楼层真值，只能检查时序和插黑。v2、v4 另测固定和移动落点。每轮两版按相同顺序读取各自的输入，轮次之间交换先后。
+
+```powershell
+$folders = @{ 1 = $c; 2 = $l; 4 = $f4 }
+$manifests = @{ 1 = 'tests/GuideMate.Vision.Specs/Fixtures/map-corpus-v1.json'; 2 = $m; 4 = $m4 }
+foreach ($n in 1,2,4) {
+    $folder = (Resolve-Path -LiteralPath $folders[$n]).Path
+    $blind = "$r2/blind-v$n.json"
+    Get-Content -LiteralPath "$folder/sequences.json" -Raw | ConvertFrom-Json | ForEach-Object {
+        [ordered]@{ file = (Resolve-Path -LiteralPath (Join-Path $folder $_.file)).Path
+            sha256 = $_.sha256; bvid = $_.bvid; part = $_.part; ms = $_.ms }
+    } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $blind -Encoding utf8NoBOM
+    foreach ($h in 720,1080,1440) {
+        $label = "$r2/hud-${h}-v$n"
+        & $w --map-sequences $blind "$l/profile" --game-age "hud-$h" > "$label-track.jsonl"
+        $more = @()
+        if ($n -ne 1) {
+            & $w --map-sequences "$folder/teleports.json" "$l/profile" --game-age "hud-$h" > "$label-teleports.jsonl"
+            $moving = "$r2/moving-$h.jsonl"
+            if ($n -eq 4) {
+                $moving = "$label-moving.jsonl"
+                & $w --map-sequences "$motion4/teleports-moving.json" "$l/profile" --game-age "hud-$h" > $moving
+            }
+            $more = @('--teleports', "$label-teleports.jsonl", '--moving-teleports', $moving)
+        }
+        python scripts/Score-MapCorpus.py "$label.jsonl" --manifest $manifests[$n] --sequences "$label-track.jsonl" @more
+    }
+}
+```
 
 ## 缺底图时的相对位置
 

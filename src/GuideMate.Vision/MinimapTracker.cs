@@ -22,7 +22,8 @@ public sealed class MinimapTracker : IDisposable
     private Mat? _gray;
     private Mat? _icons;
     private IReadOnlyList<Point> _referencePatches = [];
-    private MaskedTerrainMotion? _maskedMotion;
+    private MaskedTerrainMotion? _maskedMotion, _colorMotion;
+    private Mat? _referenceChroma;
     private (MapPoint Shift, long Timestamp)? _lastShift;
     private ArrowDetection? _currentArrow;
     private Rect? _arrowRegion;
@@ -58,6 +59,7 @@ public sealed class MinimapTracker : IDisposable
             var anchor = p.PlayerPixel ?? new MapPoint(p.Width / 2d, p.Height / 2d);
             var region = new Rect(0, 0, frame.Width, frame.Height);
             if (previous.Region != region) _lastShift = null;
+            if (frame.Width != p.Width || frame.Height != p.Height) ClearColorReference();
             _reference = new(region, p with
             {
                 A = p.A / sx, B = p.B / sx, Width = frame.Width, Height = frame.Height,
@@ -165,7 +167,8 @@ public sealed class MinimapTracker : IDisposable
                 var temporalStarted = Stopwatch.GetTimestamp();
                 using var gray = TrackingImage(crop);
                 using var icons = TrackingIcons(crop);
-                if (referenceFresh && Translation(gray, icons, timestamp) is { } motion)
+                if (referenceFresh && Translation(gray, icons, timestamp,
+                    !allowGlobalSearch && fixedPlayerCenter && visiblePlayer ? crop : null) is { } motion)
                 {
                     _lastShift = (motion.Shift, timestamp);
                     var delta = motion.Shift; _motionConfidence = motion.Confidence;
@@ -243,6 +246,9 @@ public sealed class MinimapTracker : IDisposable
         _gray = TrackingImage(crop); _icons = TrackingIcons(crop);
         _referencePatches = SelectPatches(_gray, _icons);
         _maskedMotion = new MaskedTerrainMotion(_gray, _icons);
+        // 只保留原尺寸的色差图。需要复核时再放大并创建梯度索引。
+        if (MapLocator.CanEnlarge(crop.Size()) && crop.Channels() == 3)
+            _referenceChroma = MapLocator.Query.Chroma(crop);
         _reference = found; _referenceTime = timestamp;
         var localPoint = _localOrigin?.ToMinimap(found.Location.Position);
         var origin = _localOrigin?.PlayerPixel ?? new MapPoint(found.Location.Width / 2d, found.Location.Height / 2d);
@@ -286,6 +292,12 @@ public sealed class MinimapTracker : IDisposable
         var dy = (int)Math.Round(delta.Y);
         Span<byte> changes = stackalloc byte[64];
         changes.Clear();
+        // 小图压缩后，几条通道可能同时变亮或变暗，却没有足够多的高对比度像素。
+        // 每块最多 8×8 个采样点，累加有符号票数让轻微错位引起的正负差异抵消。
+        var tiny = _reference != null && MinimapDetector.IsTinyCrop(_reference.Region.Size);
+        Span<sbyte> tone = stackalloc sbyte[64];
+        tone.Clear();
+        var shift = 0;
         var changed = 0;
         var blocks = 0;
         var samples = 0;
@@ -309,11 +321,25 @@ public sealed class MinimapTracker : IDisposable
             if (Radius2(x, y) is < 1024 or > extent * extent || Radius2(u, v) is < 1024 or > extent * extent
                 || previousMask[y][x] != 0 || mask[v][u] != 0) continue;
             samples++;
-            if (Math.Abs(current[v][u] - old[y][x]) <= 28) continue;
+            var difference = current[v][u] - old[y][x];
+            var cell = y / 32 * 8 + x / 32;
+            if (tiny && Math.Abs(difference) > 20)
+            {
+                var direction = Math.Sign(difference);
+                tone[cell] += (sbyte)direction;
+                shift += direction;
+            }
+            if (Math.Abs(difference) <= 28) continue;
             changed++;
-            if (++changes[y / 32 * 8 + x / 32] == 16) blocks++;
+            if (++changes[cell] == 16) blocks++;
         }
-        return samples < 256 || changed > samples * .35 || blocks >= 4 && changed > samples * .08;
+        if (samples < 256 || changed > samples * .35 || blocks >= 4 && changed > samples * .08) return true;
+        if (!tiny || Math.Abs(shift) <= samples * .10) return false;
+        var polarity = Math.Sign(shift);
+        var distinct = 0;
+        foreach (var count in tone)
+            if (count * polarity >= 16 && ++distinct >= 4) return true;
+        return false;
     }
 
     // 多块地形必须一致平移；中心箭头、圆周边框以及少数固定图标不参与投票。
@@ -343,7 +369,7 @@ public sealed class MinimapTracker : IDisposable
         return selected;
     }
 
-    private (MapPoint Shift, double Confidence)? Translation(Mat current, Mat currentIcons, long timestamp)
+    private (MapPoint Shift, double Confidence)? Translation(Mat current, Mat currentIcons, long timestamp, Mat? crop)
     {
         var match = MatchPatches(current, currentIcons, default, DefaultSearchRadius, out var narrowShift);
         if (match == null && _lastShift is { } last && timestamp > last.Timestamp
@@ -354,7 +380,33 @@ public sealed class MinimapTracker : IDisposable
             var center = new Point((int)Math.Round(last.Shift.X), (int)Math.Round(last.Shift.Y));
             match = MatchPatches(current, currentIcons, center, 24, out _);
         }
-        return match ?? _maskedMotion!.Find(current, currentIcons, narrowShift);
+        if (match != null) return match;
+        var fallback = _maskedMotion!.Find(current, currentIcons, narrowShift, out var grayCandidate);
+        // 只在已确认的小窗中复核。水面和半透明建筑可能没有清晰的明暗边界。
+        // 色差图从绝对参考帧独立搜索，须通过同样的唯一峰、梯度与覆盖面要求。
+        if (fallback != null || grayCandidate == null || crop == null || _referenceChroma == null
+            || crop.Channels() != 3) return fallback;
+        if (_colorMotion == null)
+        {
+            ScaleChroma(_referenceChroma, _gray!);
+            _colorMotion = new MaskedTerrainMotion(_referenceChroma, _icons!);
+        }
+        using var chroma = MapLocator.Query.Chroma(crop);
+        ScaleChroma(chroma, current);
+        if (_colorMotion.Find(chroma, currentIcons, narrowShift, out _) is not { } color
+            || Math.Abs(color.Shift.X - grayCandidate.Value.X) > 2
+            || Math.Abs(color.Shift.Y - grayCandidate.Value.Y) > 2
+            || HasLayerChange(current, currentIcons, color.Shift)) return null;
+        return color;
+
+        static void ScaleChroma(Mat channel, Mat gray)
+        {
+            // 极小图保留色带本身，避免压缩产生的亮度方块覆盖水面的细线。
+            // 其余选区还可以用较弱的亮度边界区分同色建筑。
+            var tiny = MinimapDetector.IsTinyCrop(channel.Size());
+            Cv2.Resize(channel, channel, gray.Size(), interpolation: InterpolationFlags.Cubic);
+            if (!tiny) Cv2.AddWeighted(channel, 1, gray, .5, 0, channel);
+        }
     }
 
     private (MapPoint Shift, double Confidence)? MatchPatches(Mat current, Mat currentIcons, Point center, int radius,
@@ -441,8 +493,15 @@ public sealed class MinimapTracker : IDisposable
     private void ClearReference()
     {
         _reference = null; _lastShift = null; _referencePatches = []; _maskedMotion = null;
+        ClearColorReference();
         _gray?.Dispose(); _gray = null;
         _icons?.Dispose(); _icons = null;
+    }
+
+    private void ClearColorReference()
+    {
+        _colorMotion = null;
+        _referenceChroma?.Dispose(); _referenceChroma = null;
     }
 
     public void Dispose() => Reset();

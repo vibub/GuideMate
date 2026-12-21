@@ -183,6 +183,18 @@ internal static class DenseMarkerChecks
             Check(firstGuess == null && videoGuess == null,
                 $"无玩家时中央青色{shape}的识别结果，原图 {firstGuess?.Angle.ToString("F0") ?? "无"}，JPEG {videoGuess?.Angle.ToString("F0") ?? "无"}");
         }
+        // 青色圆形标记被白色弧线遮住后有两个尖角，单看色块容易误认作玩家。
+        using (var badge = new Mat(240, 240, MatType.CV_8UC3, Scalar.All(55)))
+        {
+            Point[] diamond = [new(120, 81), new(159, 120), new(120, 159), new(81, 120)];
+            Cv2.Polylines(badge, [diamond], true, Scalar.White, 3);
+            Cv2.Circle(badge, new(120, 120), 15, Cyan, -1);
+            using (var lower = new Mat(badge, new Rect(105, 120, 31, 16)))
+                Cv2.Circle(lower, new(15, 12), 11, Scalar.White, -1);
+            Check(MinimapDetector.IsMapSymbol(badge, new(120, 115)), "白菱形内的双色圆标不能作为玩家箭心");
+            DrawArrow(badge, new(169, 133), 1.2, 90);
+            Check(!MinimapDetector.IsMapSymbol(badge, new(169, 133)), "相邻菱形标记不能否决独立箭身");
+        }
         var triangleErrors = new List<string>();
         foreach (var angle in new[] { 15, 135, 255 })
         {

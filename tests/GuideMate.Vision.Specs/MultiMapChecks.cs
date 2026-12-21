@@ -20,6 +20,7 @@ internal static class MultiMapChecks
         var directory = Directory.CreateTempSubdirectory("GuideMate-atlas-test-");
         try
         {
+            MapReuseChecks.Run(directory.FullName, Check);
             using var upper = Terrain(751);
             using var lower = Terrain(913);
             using var blank = new Mat(240, 240, MatType.CV_8UC3, Scalar.Black);

@@ -511,6 +511,40 @@ internal static class MapTrackingStateSpecs
                 var retryFullFrame = windowType.GetMethod("ResetMapSearchIfStalled", methods)!;
                 bool ResetIfStalled(object lane, long timestamp, bool pending, bool automaticCrop) =>
                     (bool)retryFullFrame.Invoke(null, [lane, timestamp, pending, automaticCrop])!;
+                // 落点第一张已有新层，第二张仍有箭头和纹理，却没有可用的地形。
+                // 与跨层候选的快速复核共用一次重试机会，不能保留第一张凑够确认次数。
+                using var obstructed = new Cv.Mat();
+                Cv.Cv2.Flip(undergroundCrop, obstructed, Cv.FlipMode.X);
+                Cv.Cv2.FillPoly(obstructed, [new Cv.Point[] { new(126, 108), new(135, 131), new(126, 125), new(117, 131) }],
+                    new Cv.Scalar(255, 220, 20));
+                (string State, string? Map) Landing(Cv.Mat frame, long stamp, long age = 12)
+                {
+                    var result = core.Invoke(null, [game, Get<int>(game, "Revision"), frame, atlasSet,
+                        true, true, false, stamp, (Func<long>)(() => age)])!;
+                    return ((string)sceneState.GetValue(result)!,
+                        (observation.GetValue(result) as MinimapObservation)?.Location.MapId);
+                }
+                BeforeFade(45000);
+                Check(Landing(firstHud, 45800) == ("map_confirmation_pending", null)
+                    && Landing(obstructed, 45920) == ("map_not_matched", null)
+                    && Get<MinimapObservation?>(game, "PendingRegion") == null
+                    && Get<bool>(game, "WorkerCanRetryTerrain")
+                    && Landing(firstHud, 46019) == ("map_search_throttled", null)
+                    && Landing(firstHud, 46020) == ("map_confirmation_pending", null)
+                    && Landing(firstHud, 46100) == ("map_confirmed", "Teyvat"),
+                    "跨图落点复核遇到遮挡，100 毫秒后可重搜，仍须两张新帧确认");
+                BeforeFade(47000);
+                Check(Landing(firstHud, 47800) == ("map_confirmation_pending", null)
+                    && Landing(obstructed, 47920) == ("map_not_matched", null)
+                    && Landing(firstHud, 48020) == ("map_confirmation_pending", null)
+                    && Landing(obstructed, 48100) == ("map_not_matched", null)
+                    && !Get<bool>(game, "WorkerCanRetryTerrain")
+                    && Landing(firstHud, 48399) == ("map_search_throttled", null),
+                    "反复落点遮挡不能连续提前重搜");
+                BeforeFade(49000);
+                Check(Landing(firstHud, 49800) == ("map_confirmation_pending", null)
+                    && Landing(obstructed, 49920, 501) == ("map_not_matched", null)
+                    && !Get<bool>(game, "WorkerCanRetryTerrain"), "过期的落点复核不能触发提前搜索");
                 BeforeFade(30000);
                 Check(DuringFade(firstHud, 30800) == ("map_search_ambiguous", null)
                     && Get<MinimapObservation?>(game, "PendingRegion") == null && Get<bool>(game, "WorkerCanRetryTerrain")
@@ -760,6 +794,30 @@ internal static class MapTrackingStateSpecs
                 Check(observation.GetValue(lost) == null && (bool)widen.GetValue(lost)!
                     && (string)sceneState.GetValue(lost)! == "map_recheck_region" && Get<long?>(game, "LastMapSearch") == null,
                     "极小的自动裁切失锁时直接重新测圆，不在截断的地形上判断传送落点");
+                // 旧框中的地形复核未通过后，下一张极小裁切要求退回整窗。
+                // 扩区会改变修订号并清掉待确认位置，但保留最近的搜索时刻。
+                bool DropTinyCrop(long at, long age, long lastSearch)
+                {
+                    reset.Invoke(null, [game]);
+                    if (Recheck(firstHud, at - 400, 10) != null || Recheck(firstHud, at - 320, 10)?.MapId != "Teyvat")
+                        return false;
+                    Set(game, "WorkerHasCurrentMap", false);
+                    Set(game, "LastMapSearch", lastSearch);
+                    var result = core.Invoke(null, [game, Get<int>(game, "Revision"), narrow, atlasSet,
+                        true, true, false, at, (Func<long>)(() => age)])!;
+                    return observation.GetValue(result) == null && (bool)widen.GetValue(result)!
+                        && (string)sceneState.GetValue(result)! == "map_recheck_region";
+                }
+                Check(DropTinyCrop(53000, 15, 52900) && Get<MinimapObservation?>(game, "PendingRegion") == null,
+                    "复核失败的小窗退回整窗，旧框地形不能作为落点");
+                resetSearch.Invoke(null, [game]);
+                Check(Recheck(undergroundHud, 53079, 10) == null && Get<MinimapObservation?>(game, "PendingRegion") == null
+                    && Recheck(undergroundHud, 53080, 10) == null && Get<MinimapObservation?>(game, "PendingRegion") != null
+                    && Recheck(undergroundHud, 53160, 10)?.MapId == floorId,
+                    "退回整窗后下一拍即可搜索，仍需两张独立新图确认目标层");
+                Check(DropTinyCrop(54000, 501, 53900) && Get<long?>(game, "LastMapSearch") == 53900
+                    && DropTinyCrop(55000, 10, 54750) && Get<long?>(game, "LastMapSearch") == 54750,
+                    "过期裁切不能提前搜索，原本更早可搜的整窗也不会被推迟");
                 // 水平镜像保留箭身与地形细节，但两张底图都不能解出它的位置。
                 using var normalCrop = new Cv.Mat(firstHud, new Cv.Rect(56, 50, 140, 140));
                 using var changedCrop = new Cv.Mat();

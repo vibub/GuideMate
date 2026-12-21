@@ -45,6 +45,9 @@ def check_still(row):
     if (type(row["ms"]) not in (int, float) or not math.isfinite(row["ms"]) or row["ms"] < 0
             or type(row["expired"]) is not bool or row["ms"] >= 1200 and not row["expired"]):
         raise ValueError(f"Invalid timing or expiration flag at {key}")
+    angle = row.get("headingError")
+    if angle is not None and (type(angle) not in (float, int) or not 0 <= angle <= 180):
+        raise ValueError(f"Invalid heading error at {key}")
 
 
 def sequence_key(row, hud_height):
@@ -63,7 +66,7 @@ def sequence_key(row, hud_height):
     return key
 
 
-def score_hud(catalog, results, height):
+def score_hud(catalog, results, height, accepted=None):
     # 原片按实际像素计，模拟画面按缩放后的像素计。从固定清单重算，忽略日志中的误差和 correct。
     age_limit = 500 if next(iter(results.values())).get("lane") == "game" else 1000
     samples = {f"{c['id']}/{f['ms']:07d}.png": (c, f) for c in catalog["clips"] for f in c["frames"]
@@ -83,6 +86,9 @@ def score_hud(catalog, results, height):
         errors[k] = distance / frame["referenceScale"] * factor
     late = {k for k in hits if results[k]["ms"] > age_limit}
     outliers = {k: round(d, 2) for k, d in errors.items() if d > 8}
+    if accepted is not None:
+        accepted["position"] = errors.keys() - outliers.keys()
+        accepted["freshPosition"] = accepted["position"] - late
     return dict(positives=len(samples), floorHits=len(hits), displayAgeMs=age_limit,
                 withinDisplayAge=len(hits - late), late=sorted(late),
                 referencePositions=sum(bool(f.get("world")) for _, f in samples.values()),
@@ -108,6 +114,31 @@ def summarize(files, truth, results):
                 p95Ms=percentile(results[k]["ms"] for k in files))
 
 
+def score_continuity(batch):
+    # 按片源顺序计帧。新片段、换层、插黑及无标签时重新等首次确认，不能把它们算成跟踪中断。
+    active = None
+    waiting = gaps = lost = run = longest = 0
+    for name, _, expected, observed, *_ in sorted(batch, key=lambda r: (r[0], r[1])):
+        key = (name, expected)
+        if not expected or key != active:
+            active = None
+            run = 0
+        if not expected:
+            continue
+        if observed == expected:
+            active = key
+            run = 0
+        elif active is None:
+            waiting += 1
+        else:
+            if run == 0:
+                gaps += 1
+            run += 1
+            lost += 1
+            longest = max(longest, run)
+    return dict(waitingFrames=waiting, gaps=gaps, lostFrames=lost, longestFrames=longest)
+
+
 def score_sequences(path, clips, hud_height=None):
     frames = {}
     for clip in clips:
@@ -130,6 +161,7 @@ def score_sequences(path, clips, hud_height=None):
                                pose, "referencePoses" in sequence, t - start)
 
     batches = defaultdict(list)
+    scales = {clip["id"]: hud_height * .4 / clip["height"] for clip in clips} if hud_height else {}
     timed = None
     next_capture = {}
     for row in read_rows(path):
@@ -155,7 +187,11 @@ def score_sequences(path, clips, hud_height=None):
         if pose and expected and expected == row["map"]:
             error = math.dist(pose[:2], (row["position"]["X"], row["position"]["Y"])) / pose[2]
         mode = "insertedBlack" if row["black"] else "original"
-        batches[mode].append((name, row["Ms"], expected, row["map"], row.get("state"), error))
+        elapsed = row.get("visionMs")
+        if elapsed is not None and (type(elapsed) not in (int, float) or not math.isfinite(elapsed) or elapsed < 0):
+            raise ValueError(f"Invalid sequence duration: {key}")
+        batches[mode].append((name, row["Ms"], expected, row["map"], row.get("state"), error,
+                              row.get("sampleMs"), row.get("gameAgeMs"), elapsed))
     if frames or not batches:
         raise ValueError(f"Incomplete replay in {path}.")
 
@@ -171,12 +207,35 @@ def score_sequences(path, clips, hud_height=None):
                     wrong=[r[:4] for r in batch if r[2] is not None and r[3] and r[2] != r[3]],
                     missed=[f"{r[0]}/{r[1]}" for r in missed],
                     missedStates=Counter(r[4] or "unknown" for r in missed))
-        errors = [r[5] for r in batch if r[5] is not None]
-        if errors:
-            result["positions"] = dict(scored=len(errors), withinEightPixels=sum(d <= 8 for d in errors),
-                                       medianPixels=percentile(errors, .5), p95Pixels=percentile(errors),
-                                       maxPixels=round(max(errors), 2),
-                                       outliers=[f"{r[0]}/{r[1]}" for r in batch if r[5] is not None and r[5] > 8])
+        if result["positives"]:
+            result["continuity"] = score_continuity(batch)
+        # 保留旧版按原片像素计量的 positions。缩窗时另列实际显示尺寸，便于和冷定位比较。
+        for field, factors in (("positions", {}), ("hudPositions", scales)):
+            if field == "hudPositions" and not factors:
+                continue
+            errors = {f"{r[0]}/{r[1]}": r[5] * factors.get(r[0], 1) for r in batch if r[5] is not None}
+            if errors:
+                result[field] = dict(scored=len(errors), withinEightPixels=sum(d <= 8 for d in errors.values()),
+                                     medianPixels=percentile(errors.values(), .5), p95Pixels=percentile(errors.values()),
+                                     maxPixels=round(max(errors.values()), 2),
+                                     outliers=[key for key, d in errors.items() if d > 8])
+
+        # 首次交付包含两帧确认和等待。连续跟踪只计已标注、落在正确地图的地形位移帧。
+        first, fixes, tracked = {}, {}, []
+        for name, _, expected, observed, state, _, stamp, age, elapsed in batch:
+            if not expected:
+                continue
+            if timed:
+                first.setdefault(name, stamp)
+                if observed == expected:
+                    fixes.setdefault(name, stamp + age - first[name])
+            if observed == expected and state == "terrain_tracked" and elapsed is not None:
+                tracked.append(elapsed)
+        if first:
+            result["firstFix"] = dict(episodes=len(first), confirmed=len(fixes), missing=sorted(first.keys() - fixes.keys()),
+                                      p50Ms=percentile(fixes.values(), .5), p95Ms=percentile(fixes.values()))
+        if tracked:
+            result["tracking"] = dict(frames=len(tracked), p50Ms=percentile(tracked, .5), p95Ms=percentile(tracked))
         return result
 
     report = {}
@@ -488,7 +547,9 @@ def main():
     parser.add_argument("--compare", type=Path, help="Replay JSONL from another build on the same manifest")
     parser.add_argument("--probes", nargs="?", const="fixed", choices=["fixed", "offsets", "insets"],
                         help="Use the synthetic layer probe centers instead of video stills")
-    parser.add_argument("--dual", type=Path, nargs="+")
+    dual = parser.add_mutually_exclusive_group()
+    dual.add_argument("--dual", type=Path, nargs="+", help="Paired reference sample runs")
+    dual.add_argument("--dual-all", type=Path, nargs="+", help="Paired runs of the complete video manifest")
     parser.add_argument("--sequences", type=Path, help="Check original and black-frame continuous replay JSONL")
     parser.add_argument("--zoom", type=Path, help="Check guide transitions between native and magnified minimaps")
     parser.add_argument("--switches", type=Path, help="Check both directions of every same-position layer switch")
@@ -540,8 +601,8 @@ def main():
 
     current = replay(args.single)
     height = next(iter(current.values())).get("hudHeight")
-    if height and (args.probes or args.switches or args.overlap or args.overlap_replay or args.zoom):
-        raise ValueError("Synthetic layers, overlap and zoom use separate replays with their own image scales.")
+    if height and (args.probes == "insets" or args.overlap or args.overlap_replay or args.zoom):
+        raise ValueError("Inset probes, overlap and zoom use separate replays with their own image scales.")
     versions = {}
     if args.compare:
         versions["baseline"] = replay(args.compare)
@@ -563,11 +624,17 @@ def main():
         report["lanes"] = {name: next(iter(data.values())).get("lane", "guide") for name, data in versions.items()}
     if height:
         report["hudHeight"] = height
-        report["hud"] = {version: score_hud(catalog, data, height) for version, data in versions.items()}
-    elif not args.probes and "native" in splits:
-        report["nativeHud"] = {version: score_hud(catalog, data, None) for version, data in versions.items()}
-    elif not args.probes and "transfer" in splits:
-        report["transferHud"] = {version: score_hud(catalog, data, None) for version, data in versions.items()}
+    summary_key = "hud" if height else next(
+        (name for split, name in (("native", "nativeHud"), ("transfer", "transferHud"),
+                                  ("independent", "independentHud")) if split in splits), None)
+    if not args.probes and (summary_key or args.compare):
+        # 总命中数相同也可能有逐帧退化。落点精度和机器负载影响的图龄分开比较。
+        accepted = {name: {} for name in versions}
+        report[summary_key or "originalHud"] = {
+            name: score_hud(catalog, data, height, accepted[name]) for name, data in versions.items()}
+        if args.compare:
+            for field in ("position", "freshPosition"):
+                report[field + "Regressions"] = sorted(accepted["baseline"][field] - accepted["current"][field])
     if args.sequences:
         report["sequences"] = score_sequences(args.sequences, catalog["clips"], height)
     if args.zoom:
@@ -596,17 +663,39 @@ def main():
         was_right = {k for k in truth if truth[k] and has_fix(baseline[k]) and baseline[k]["map"] == truth[k]}
         report["regressions"] = sorted(was_right - now_right)
         report["recoveries"] = sorted(now_right - was_right)
+        if args.compare:
+            report["changedUnscoredOutputs"] = {
+                k: [baseline[k]["map"], current[k]["map"]] for k in truth
+                if truth[k] is None and current[k]["map"] != baseline[k]["map"]}
     for field in ("worldPixelError", "headingError"):
         values = [current[k][field] for k in now_right if current[k].get(field) is not None]
         report[field] = dict(count=len(values), median=percentile(values, .5), p95=percentile(values))
-    if args.dual:
-        reference = splits.get("reference") or list(truth)
-        count = min(36, len(reference))
-        keys = [reference[i * len(reference) // count] for i in range(count)]
+    if not args.probes:
+        annotated = {f"{clip['id']}/{f['ms']:07d}.png" for clip in catalog["clips"]
+                     for f in clip["frames"] if f.get("heading") is not None and f.get("expected")}
+        if annotated:
+            # 方向须同时有位置、可信箭身和独立标注。缺失的方向不能当作零误差。
+            measured = {k for k in annotated & now_right if current[k].get("headingError") is not None}
+            accurate = {k for k in measured if current[k]["headingError"] <= 15}
+            report["headingError"].update(annotated=len(annotated), measured=len(measured),
+                                           within15Degrees=len(accurate))
+            if args.compare:
+                old_accurate = {k for k in annotated & was_right if baseline[k].get("headingError") is not None
+                                and baseline[k]["headingError"] <= 15}
+                report["headingError"]["regressions"] = sorted(old_accurate - accurate)
+    if args.dual or args.dual_all:
+        if args.probes:
+            raise ValueError("Use a video manifest for dual-lane runs.")
+        if args.dual_all:
+            keys = list(truth)
+        else:
+            reference = splits.get("reference") or list(truth)
+            count = min(36, len(reference))
+            keys = [reference[i * len(reference) // count] for i in range(count)]
         lanes = defaultdict(list)
-        for path in args.dual:
+        for path in args.dual or args.dual_all:
             pair = read_rows(path)
-            if len(pair) != 2 * count:
+            if len(pair) != 2 * len(keys):
                 raise ValueError(f"Unexpected number of samples in {path}")
             for row in pair:
                 check_still(row)
@@ -621,8 +710,11 @@ def main():
         for lane, batch in lanes.items():
             positives = [r for r in batch if truth[r["File"]]]
             valid = [r for r in positives if has_fix(r) and r["map"] == truth[r["File"]]]
+            # 保留合并分布，同时给出每一轮的尾部延迟，不能将合并 P95 当作三轮 P95 的中位数。
+            rounds = [percentile(r["ms"] for r in batch[start:start + len(keys)])
+                      for start in range(0, len(batch), len(keys))]
             report["dual"][lane] = dict(
-                inputs=len(batch), positives=len(positives),
+                inputs=len(batch), positives=len(positives), roundP95Ms=rounds,
                 p50Ms=percentile((r["ms"] for r in batch), .5), p95Ms=percentile(r["ms"] for r in batch),
                 positiveP95Ms=percentile(r["ms"] for r in positives),
                 expired=sum(r["expired"] for r in batch), absent=sum(not r["map"] for r in batch),

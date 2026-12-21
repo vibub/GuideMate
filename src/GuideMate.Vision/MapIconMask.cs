@@ -22,6 +22,24 @@ internal static class MapIconMask
         return mask;
     }
 
+    // 极小画面中，方向文字的亮笔画与附近的白色图标会连成一片。
+    // 只有亮笔画占据一定范围时才准备额外的遮罩。
+    internal static Mat? BrightLabels(Mat image)
+    {
+        using var hsv = new Mat();
+        using var bright = new Mat();
+        Cv2.CvtColor(image, hsv, ColorConversionCodes.BGR2HSV);
+        Cv2.InRange(hsv, new(0, 0, 212), new(179, 110, 255), bright);
+        if (Cv2.CountNonZero(bright) < .05 * image.Total()) return null;
+        using var kernel = Cv2.GetStructuringElement(MorphShapes.Ellipse, new(5, 5));
+        using var mask = new Mat();
+        Cv2.Dilate(bright, mask, kernel);
+        // 方位字带有深色描边。大片白雾或明亮的海岸没有这种相邻的明暗结构。
+        Cv2.InRange(hsv, new(0, 0, 0), new(179, 255, 80), bright);
+        Cv2.BitwiseAnd(mask, bright, bright);
+        return Cv2.CountNonZero(bright) >= .03 * image.Total() ? mask.Clone() : null;
+    }
+
     // 只排除小型高亮标记及其边缘，不填补被遮挡的地形，也不把整片浅色山体涂黑。
     public static Mat Create(Mat image, bool maskEdgeLabels = false)
     {

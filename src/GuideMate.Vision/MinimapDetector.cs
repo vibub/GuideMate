@@ -5,7 +5,34 @@ using OpenCvSharp;
 namespace GuideMate.Vision;
 
 public sealed record MinimapCandidate(Rect Region, MapPoint Player, double Score);
-internal enum MinimapRetry { Enlarge, EnlargeWithContrast, Chroma }
+internal enum MinimapChannel { Gray, Chroma, Green, GreenContrast, Red, MaskedGray }
+
+internal readonly record struct MinimapRetry(int Scale, bool Enhanced, MinimapChannel Channel, int TargetWidth = 0)
+{
+    public bool Supports(Size size)
+    {
+        if (Channel == MinimapChannel.MaskedGray)
+            return size.Width == size.Height && size.Width is >= MinimapDetector.MinimumTinySide and < 96;
+        if (TargetWidth != 0 && (size.Width != size.Height || TargetWidth <= size.Width)) return false;
+        return Scale switch
+        {
+            3 => MinimapDetector.IsTinyCrop(size)
+                || Channel == MinimapChannel.Green && size.Width is > 68 and < 96 && size.Width == size.Height,
+            2 when Channel == MinimapChannel.Gray => MapLocator.CanEnlarge(size),
+            2 => Math.Max(size.Width, size.Height) <= 256,
+            1 => Math.Max(size.Width, size.Height) < 352,
+            _ => false
+        };
+    }
+
+    // 联合解需要在新帧上重新收齐两种尺度。只优先尝试二倍会丢掉三倍图的支持点。
+    public static MinimapRetry? ForNextFrame(int scale, bool enhanced, MinimapChannel channel, int targetWidth, bool combined)
+    {
+        if (combined) return new(3, true, MinimapChannel.Gray);
+        if (scale > 1 || channel != MinimapChannel.Gray) return new(scale, enhanced, channel, targetWidth);
+        return null;
+    }
+}
 
 public sealed record MinimapObservation(Rect Region, MapLocation Location)
 {
@@ -81,32 +108,56 @@ public static class MinimapDetector
         using var strip = new Mat(frame, new Rect(0, (int)(height * .10),
             Math.Min(frame.Width, (int)(height * .16)), (int)(height * .74)));
         using var gray = MapLocator.Gray(strip);
-        return HasZoomTrack(gray, height, 158) || HasZoomTrack(gray, height, 110);
+        // 打开传送详情后，亮地形上的按钮会在低阈值下连入背景，暗处的按钮
+        // 又可能在高阈值下断开。两次共用端点，仍须在原图上核实间距和双轨。
+        var buttons = new List<Rect>();
+        return HasZoomTrack(gray, height, 158, buttons) || HasZoomTrack(gray, height, 110, buttons);
     }
 
-    private static bool HasZoomTrack(Mat gray, int height, int threshold)
+    private static bool IsDiamond(Point[] contour, Rect bounds)
+    {
+        // 小菱形的斜边会被重采样成断续的阶梯，允许顶点偏移约一个像素。
+        var tiny = bounds.Width <= 11;
+        var outline = tiny ? Cv2.ConvexHull(contour) : contour;
+        var polygon = Cv2.ApproxPolyDP(outline, Cv2.ArcLength(outline, true) * (tiny ? .082 : .065), true);
+        if (polygon.Length != 4 || !Cv2.IsContourConvex(polygon)) return false;
+        // 顶、底顶点靠近水平中线，左、右顶点靠近垂直中线。
+        var tolerance = bounds.Width <= 7 ? .32 : .26;
+        var vertical = polygon.Count(p => Math.Abs((p.X - bounds.X) / (bounds.Width - 1d) - .5) < tolerance
+            && Math.Abs((p.Y - bounds.Y) / (bounds.Height - 1d) - .5) > .34);
+        var horizontal = polygon.Count(p => Math.Abs((p.Y - bounds.Y) / (bounds.Height - 1d) - .5) < tolerance
+            && Math.Abs((p.X - bounds.X) / (bounds.Width - 1d) - .5) > .34);
+        return vertical == 2 && horizontal == 2;
+    }
+
+    private static bool HasZoomTrack(Mat gray, int height, int threshold, List<Rect> buttons)
     {
         using var bright = new Mat();
         Cv2.Threshold(gray, bright, threshold, 255, ThresholdTypes.Binary);
         Cv2.FindContours(bright, out var contours, out _, RetrievalModes.External, ContourApproximationModes.ApproxSimple);
-        var buttons = new List<Rect>();
         foreach (var contour in contours)
         {
             var bounds = Cv2.BoundingRect(contour);
-            if (bounds.Width < Math.Max(5, height * .005) || bounds.Width > Math.Max(9, height * .038)
-                || bounds.Height < bounds.Width * .74 || bounds.Height > bounds.Width * 1.3) continue;
-            // 小菱形的斜边会被重采样成断续的阶梯，允许顶点偏移约一个像素。
-            var tiny = bounds.Width <= 11;
-            var outline = tiny ? Cv2.ConvexHull(contour) : contour;
-            var polygon = Cv2.ApproxPolyDP(outline, Cv2.ArcLength(outline, true) * (tiny ? .082 : .065), true);
-            if (polygon.Length != 4 || !Cv2.IsContourConvex(polygon)) continue;
-            // 顶、底顶点靠近水平中线，左、右顶点靠近垂直中线。
-            var tolerance = bounds.Width <= 7 ? .32 : .26;
-            var vertical = polygon.Count(p => Math.Abs((p.X - bounds.X) / (bounds.Width - 1d) - .5) < tolerance
-                && Math.Abs((p.Y - bounds.Y) / (bounds.Height - 1d) - .5) > .34);
-            var horizontal = polygon.Count(p => Math.Abs((p.Y - bounds.Y) / (bounds.Height - 1d) - .5) < tolerance
-                && Math.Abs((p.X - bounds.X) / (bounds.Width - 1d) - .5) > .34);
-            if (vertical == 2 && horizontal == 2) buttons.Add(bounds);
+            if (bounds.Width < Math.Max(5, height * .005) || bounds.Width > Math.Max(9, height * .038)) continue;
+            if (bounds.Height >= bounds.Width * .74 && bounds.Height <= bounds.Width * 1.3)
+            {
+                if (IsDiamond(contour, bounds)) buttons.Add(bounds);
+            }
+            else if (bounds.Height >= bounds.Width * 1.65 && bounds.Height <= bounds.Width * 2.3)
+            {
+                // 滑块顶到端点时会和按钮连成一条轮廓。接缝处共享一行像素，
+                // 两半都必须是同轴同宽的菱形，随后仍须识别另一端和连续双轨。
+                var middle = bounds.Y + bounds.Height / 2;
+                var upper = Cv2.ConvexHull(contour.Where(p => p.Y <= middle));
+                var lower = Cv2.ConvexHull(contour.Where(p => p.Y >= middle - 1));
+                var a = Cv2.BoundingRect(upper);
+                var b = Cv2.BoundingRect(lower);
+                if (a.Width < bounds.Width * .76 || b.Width < bounds.Width * .76
+                    || Math.Abs(a.X - b.X) > Math.Max(1, bounds.Width * .18)
+                    || !IsDiamond(upper, a) || !IsDiamond(lower, b)) continue;
+                buttons.Add(a);
+                buttons.Add(b);
+            }
         }
 
         var rows = gray.AsRows<byte>();
@@ -129,8 +180,8 @@ public static class MinimapDetector
             // 只有检测到同轴、同尺寸的第三个菱形滑块，才放宽缩小后暗双轨的亮度。
             var slider = buttonWidth <= 11 && buttons.Any(b =>
                 Math.Abs(b.X + (b.Width - 1) / 2d - column) <= 1.5 && Math.Abs(b.Width - buttonWidth) < buttonWidth * .30
-                && b.Y + (b.Height - 1) / 2d > start + buttonWidth
-                && b.Y + (b.Height - 1) / 2d < start + distance - buttonWidth);
+                && b.Y + (b.Height - 1) / 2d > start + buttonWidth * .8
+                && b.Y + (b.Height - 1) / 2d < start + distance - buttonWidth * .8);
             var pairedRows = 0;
             for (var sample = 2; sample < 15; sample++)
             {
@@ -219,7 +270,7 @@ public static class MinimapDetector
         using var mask = new Mat();
         Cv2.CvtColor(corner, hsv, ColorConversionCodes.BGR2HSV);
         var attempts = 0;
-        foreach (var lower in new[] { new Scalar(80, 145, 190), new Scalar(81, 170, 220), new Scalar(81, 160, 175) })
+        foreach (var lower in new[] { new Scalar(80, 145, 190), new Scalar(81, 170, 220), new Scalar(81, 160, 175), new Scalar(80, 120, 155) })
         {
             Cv2.InRange(hsv, lower, new(97, 255, 255), mask);
             Cv2.FindContours(mask, out var shapes, out _, RetrievalModes.External, ContourApproximationModes.ApproxSimple);
@@ -243,8 +294,12 @@ public static class MinimapDetector
                 if (++attempts > 4) return null;
                 var low = (int)Math.Max(23, side * 3.6);
                 var high = Math.Min(62, side * 6);
-                if (SearchRing(frame, point, low, high, 2, minimumSectors: cropped ? 7 : 10,
-                    minGradient: 36, checkAlignment: true) is not { } radius) continue;
+                var sectors = cropped ? 7 : 10;
+                // 海面与深色地形交界可能明度相同。只在同一箭心复查色差圆环，仍要求径向一致。
+                var ring = SearchRing(frame, point, low, high, 2, minimumSectors: sectors, minGradient: 36, checkAlignment: true)
+                    ?? SearchRing(frame, point, low, high, 2, minimumSectors: sectors, minGradient: 36, checkAlignment: true,
+                        chroma: true);
+                if (ring is not { } radius) continue;
                 if (cropped) return new(scan, point, .45);
                 // 小窗中圆周有时只剩 46 像素。让外沿约在裁切半径的 86% 处，
                 // 避免固定补到 64 时把圆框和标字算入地形。普通尺寸仍按实测半径裁切。
@@ -352,38 +407,51 @@ public static class MinimapDetector
             Cv2.GaussianBlur(gray, gray, new(5, 5), 1.1);
             var min = Math.Max(15, (int)(frame.Height * scale * (compact ? .055 : .14)));
             var max = Math.Max(min + 1, (int)(frame.Height * scale * (compact ? .125 : .32)));
-            var circles = Cv2.HoughCircles(gray, HoughModes.Gradient, 1.2, 14, 72, compact ? 21 : 27, min, max);
-            foreach (var circle in circles.Take(4))
-            {
-                var radius = circle.Radius / scale;
-                var center = new Point2d(circle.Center.X / scale, circle.Center.Y / scale);
-                var region = Rect.Intersect(new((int)(center.X - radius), (int)(center.Y - radius),
-                    (int)(2 * radius), (int)(2 * radius)), new(0, 0, frame.Width, frame.Height));
-                if (Math.Min(region.Width, region.Height) < 64) continue;
-                var anchor = new MapPoint(center.X - region.X, center.Y - region.Y);
-                using var crop = new Mat(frame, region);
-                // 先在圆心附近检查原图着色。没有箭身的圆无需反复放大搜索方向。
-                var centerOnly = FindPlayerCenter(crop, anchor, radius);
-                if (centerOnly is { } known) return new(region, known, .45);
-                var half = Math.Max(5, (int)Math.Ceiling(radius * .22));
-                var middle = Rect.Intersect(new Rect((int)anchor.X - half, (int)anchor.Y - half, 2 * half + 1, 2 * half + 1),
-                    new Rect(0, 0, crop.Width, crop.Height));
-                using var central = new Mat(crop, middle);
-                using var hsv = new Mat(); using var cyan = new Mat();
-                Cv2.CvtColor(central, hsv, ColorConversionCodes.BGR2HSV);
-                // 环形建筑里的暗青水道也能拼出箭形，地形匹配成功仍会把位置钉在水道上。
-                // 仅在没有独立箭身的回退路径，要求原图在候选箭心附近确实有亮青内芯。
-                Cv2.InRange(hsv, new(80, 120, 170), new(106, 255, 255), cyan);
-                var minimum = Math.Max(5, radius * radius * .001);
-                if (Cv2.CountNonZero(cyan) < minimum) continue;
-                var arrow = MapLocator.DetectArrow(crop, anchor, true);
-                if (arrow?.PixelCenter is not { } p || Math.Abs(p.X - anchor.X) > radius * .13
-                    || Math.Abs(p.Y - anchor.Y) > radius * .13) continue;
-                var reach = (int)Math.Ceiling(radius * .08);
-                var core = Rect.Intersect(new((int)p.X - reach, (int)p.Y - reach, 2 * reach + 1, 2 * reach + 1), middle);
-                using var inside = new Mat(cyan, new Rect(core.X - middle.X, core.Y - middle.Y, core.Width, core.Height));
-                if (Cv2.CountNonZero(inside) >= minimum) return new(region, p, arrow.Score);
-            }
+            // 放大画面中的建筑会产生大量弱圆心，逐个估计半径很慢。先仅检查强圆，
+            // 还须在原像素找到独立箭身。证据不足时对同一份灰度图做完整搜索。
+            if (!compact && frame.Height >= 560
+                && FindRimPlayer(frame, gray, scale, min, max, 40, strong: true) is { } large) return large;
+            if (FindRimPlayer(frame, gray, scale, min, max, compact ? 21 : 27) is { } found) return found;
+        }
+        return null;
+    }
+
+    private static MinimapCandidate? FindRimPlayer(Mat frame, Mat gray, double scale, int min, int max,
+        int threshold, bool strong = false)
+    {
+        var circles = Cv2.HoughCircles(gray, HoughModes.Gradient, 1.2, 14, 72, threshold, min, max);
+        foreach (var circle in circles.Take(4))
+        {
+            var radius = circle.Radius / scale;
+            if (strong && radius < frame.Height * .20) continue;
+            var center = new Point2d(circle.Center.X / scale, circle.Center.Y / scale);
+            var region = Rect.Intersect(new((int)(center.X - radius), (int)(center.Y - radius),
+                (int)(2 * radius), (int)(2 * radius)), new(0, 0, frame.Width, frame.Height));
+            if (Math.Min(region.Width, region.Height) < 64) continue;
+            var anchor = new MapPoint(center.X - region.X, center.Y - region.Y);
+            using var crop = new Mat(frame, region);
+            // 先在圆心附近检查原图着色。没有箭身的圆无需反复放大搜索方向。
+            var centerOnly = FindPlayerCenter(crop, anchor, radius);
+            if (centerOnly is { } known) return new(region, known, .45);
+            if (strong) continue;
+            var half = Math.Max(5, (int)Math.Ceiling(radius * .22));
+            var middle = Rect.Intersect(new Rect((int)anchor.X - half, (int)anchor.Y - half, 2 * half + 1, 2 * half + 1),
+                new Rect(0, 0, crop.Width, crop.Height));
+            using var central = new Mat(crop, middle);
+            using var hsv = new Mat(); using var cyan = new Mat();
+            Cv2.CvtColor(central, hsv, ColorConversionCodes.BGR2HSV);
+            // 环形建筑里的暗青水道也能拼出箭形，地形匹配成功仍会把位置钉在水道上。
+            // 仅在没有独立箭身的回退路径，要求原图在候选箭心附近确实有亮青内芯。
+            Cv2.InRange(hsv, new(80, 120, 170), new(106, 255, 255), cyan);
+            var minimum = Math.Max(5, radius * radius * .001);
+            if (Cv2.CountNonZero(cyan) < minimum) continue;
+            var arrow = MapLocator.DetectArrow(crop, anchor, true);
+            if (arrow?.PixelCenter is not { } p || Math.Abs(p.X - anchor.X) > radius * .13
+                || Math.Abs(p.Y - anchor.Y) > radius * .13) continue;
+            var reach = (int)Math.Ceiling(radius * .08);
+            var core = Rect.Intersect(new((int)p.X - reach, (int)p.Y - reach, 2 * reach + 1, 2 * reach + 1), middle);
+            using var inside = new Mat(cyan, new Rect(core.X - middle.X, core.Y - middle.Y, core.Width, core.Height));
+            if (Cv2.CountNonZero(inside) >= minimum) return new(region, p, arrow.Score);
         }
         return null;
     }
@@ -408,6 +476,7 @@ public static class MinimapDetector
             var hull = Cv2.ConvexHull(shape);
             if (hull.Length < 3 || Cv2.PointPolygonTest(hull, anchor, false) <= 0) continue;
             var area = Cv2.ContourArea(hull);
+            if (box.Width >= 12 && box.Height < box.Width * .9 && IsDiamondBadge(crop, roi, box)) return true;
             // 缩小后实心三角的斜边也会有大量阶梯，面积比可低于 0.9。
             // 若凸包仍几乎填满外接三角形，检查实际凹入深度，不能只累加阶梯面积。
             var compactTriangle = side < 24 && area >= .90 * Cv2.MinEnclosingTriangle(shape, out _);
@@ -432,6 +501,36 @@ public static class MinimapDetector
             var polygon = Cv2.ApproxPolyDP(shape, Math.Max(1, side * .045), true);
             if (polygon.Length is >= 8 and <= 12
                 && polygon.Count(p => Cv2.PointPolygonTest(hull, p, true) > side * .15) >= 4) return true;
+        }
+        return false;
+    }
+
+    // 菱形标记内的青色半圆也有两个尖角和凹口，甚至能和附近的圆形建筑同时命中。
+    // 仅在同一中心同时看到白色下半圆和包围它的白菱形时排除，避免误伤贴标的玩家。
+    private static bool IsDiamondBadge(Mat crop, Rect roi, Rect body)
+    {
+        var side = body.Width;
+        var x = roi.X + body.X + side / 2;
+        var y = roi.Y + body.Y + side / 2;
+        var bounds = Rect.Intersect(new(x - 2 * side, y - 2 * side, 4 * side, 4 * side), new(0, 0, crop.Width, crop.Height));
+        using var patch = new Mat(crop, bounds);
+        using var white = MapLocator.Gray(patch);
+        Cv2.Threshold(white, white, 210, 255, ThresholdTypes.Binary);
+        Cv2.FindContours(white, out var contours, out _, RetrievalModes.List, ContourApproximationModes.ApproxSimple);
+        var lower = false;
+        var diamond = false;
+        foreach (var contour in contours)
+        {
+            var box = Cv2.BoundingRect(contour);
+            var dx = box.X + box.Width / 2d + bounds.X - x;
+            var dy = box.Y + box.Height / 2d + bounds.Y - y;
+            if (Math.Abs(dx) > side * .18) continue;
+            if (box.Width >= side * .5 && box.Width <= side && box.Height <= side * .6
+                && dy >= side * .12 && dy <= side * .52 && Cv2.ContourArea(contour) >= side * side * .10)
+                lower = true;
+            if (Math.Abs(dy) < side * .18 && box.Width >= side * 2 && box.Width <= side * 3.2
+                && Math.Abs(box.Width - box.Height) < side * .4 && IsDiamond(contour, box)) diamond = true;
+            if (lower && diamond) return true;
         }
         return false;
     }
@@ -754,13 +853,13 @@ public static class MinimapDetector
     }
 
     private static int? SearchRing(Mat frame, MapPoint player, int min, int max, int tolerance, bool recenter = false,
-        int minimumSectors = 9, int minGradient = 48, bool checkAlignment = false)
+        int minimumSectors = 9, int minGradient = 48, bool checkAlignment = false, bool chroma = false)
     {
         var side = max + tolerance + 4;
         var bounds = Rect.Intersect(new Rect((int)player.X - side, (int)player.Y - side, 2 * side, 2 * side),
             new(0, 0, frame.Width, frame.Height));
         using var patch = new Mat(frame, bounds);
-        using var gray = MapLocator.Gray(patch);
+        using var gray = chroma ? MapLocator.Query.Chroma(patch) : MapLocator.Gray(patch);
         using var gx = new Mat(); using var gy = new Mat();
         Cv2.GaussianBlur(gray, gray, new(5, 5), 1.2);
         Cv2.Sobel(gray, gx, MatType.CV_32FC1, 1, 0);

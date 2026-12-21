@@ -189,12 +189,14 @@ internal static class MapCorpus
             throw new InvalidDataException("v1 基准需要 BetterGI 1.0.28 的 284 张地图。");
         if (ablation is not (null or "--without-spatial" or "--without-rim" or "--without-priority"))
             throw new ArgumentException("Unknown ablation: " + ablation);
+        var verifiedMs = Stopwatch.GetElapsedTime(startup).TotalMilliseconds;
         using var atlas = new MapAtlasSet(assets.Directory, assets.Maps)
         {
             UseSpatialVotes = ablation != "--without-spatial", UseHudRim = ablation != "--without-rim",
             UseCandidatePriority = ablation != "--without-priority"
         };
         atlas.WarmUpScenes();
+        var surface = atlas.GetLocator(BuiltInMapAssets.SurfaceMap.Id);
         process.Refresh();
         var ready = Stopwatch.GetTimestamp();
         var readyCpu = process.TotalProcessorTime;
@@ -242,6 +244,8 @@ internal static class MapCorpus
         // JSONL 标准输出仍然只有逐帧记录。标准错误的统计不包含调用方、浏览器及游戏进程。
         Console.Error.WriteLine(JsonSerializer.Serialize(new
         {
+            verifiedMs, atlas.ReadSamplesMs, atlas.BuildSamplesMs, surface.ReadMs, surface.DecodeMs, surface.BuildMs,
+            atlas.IdleLayerBytes, atlas.TerrainBytes,
             readyMs = Stopwatch.GetElapsedTime(startup, ready).TotalMilliseconds,
             readyMiB = readyWorkingSet / mib, replayMs = replay.TotalMilliseconds,
             replayCpuMs = (cpu - readyCpu).TotalMilliseconds, processCpuMs = cpu.TotalMilliseconds,
@@ -361,7 +365,10 @@ internal static class MapCorpus
                 arrowError = Distance(pixel, anchor);
             croppedMap = maps.Search(crop, false, false, null).MapId;
             if (!string.IsNullOrEmpty(expected))
-                knownFloor = maps.GetLocator(expected).Locate(crop, playerPixel: anchor)?.Position;
+            {
+                using var locator = maps.AcquireLocator(expected);
+                knownFloor = locator.Value.Locate(crop, playerPixel: anchor)?.Position;
+            }
         }
         if (frame.World is { Length: 2 } truth && position.HasValue && hit.MapId == expected)
             error = Distance(new(truth[0], truth[1]), position.Value);
@@ -379,7 +386,7 @@ internal static class MapCorpus
             ms, hit.CropCount, hit.RimMs, hit.ExtractMs, hit.VoteMs, hit.GeometryMs, hit.Diagnostics.LockWaitMs, expired = hit.FailureStage == "expired" || ms >= 1200, hit.FailureStage, hit.Ambiguous,
             candidate, compared = hit.Candidates, candidateInHud, correctRegion, arrow, arrowError, croppedMap, knownFloor,
             crops = diagnose ? crops.Select(c => new { c.Crop.Region.X, c.Crop.Region.Y, c.Crop.Region.Width,
-                c.Crop.Region.Height, c.Crop.Player, c.Scale, c.Enhanced, c.UsedChroma, c.RawPoints, c.MaskedPoints, c.ElapsedMs,
+                c.Crop.Region.Height, c.Crop.Player, c.Scale, c.Enhanced, c.UsedChroma, channel = c.Channel.ToString(), c.FeatureWidth, c.CombinedScales, c.RawPoints, c.MaskedPoints, c.ElapsedMs,
                 count = c.Maps.Count, c.FirstBatchSize, c.DeferredMaps, c.StrongestInliers, c.Supplemental, c.CandidateMs, c.Layers }) : null,
             hit.UsedContrastRetry, hit.UsedEnlargement, hit.VerifiedNativeDetail,
             worldPixelError = error, headingError });

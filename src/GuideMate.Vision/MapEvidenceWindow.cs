@@ -68,7 +68,8 @@ public sealed class MapEvidenceWindow : IDisposable
             var hit = maps.Search(combined, false, false, null, expired);
             if (hit.Observation is not { } obs || expired()) return null;
             var pose = obs.Location with { PlayerPixel = candidate.Player };
-            if (!maps.GetLocator(hit.MapId!).SupportsCurrentTerrain(slice, pose) || expired()) return null;
+            using var locator = maps.AcquireLocator(hit.MapId!);
+            if (!locator.Value.SupportsCurrentTerrain(slice, pose) || expired()) return null;
             return hit with { Observation = new(r, pose), EvidenceRegion = candidate };
         }
         finally

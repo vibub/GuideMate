@@ -1,0 +1,3012 @@
+{
+  "version": 6,
+  "atlas": "BetterGI 1.0.28",
+  "ffmpeg": "ffmpeg version 2026-04-19-git-de18feb0f0-full_build-www.gyan.dev",
+  "package": {
+    "version": "1.0.28",
+    "maps": 284,
+    "bytes": 208050802,
+    "sha512": "hGXESnGNaRY7W02M4Q6a/iuTTB6DgDEPyfMcRcRe0opC/dGI+bAL1G0JRxI7PhR5hdXcJzlqprT1ILSN416SbA=="
+  },
+  "clips": [
+    {
+      "id": "nod",
+      "bvid": "BV1CMHQzsEJV",
+      "part": 12,
+      "region": "沐光之台",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "a815c260b3d7f803ce138b58cb9bb10deb1174b3e795449740502d9936086240",
+      "author": "你的影月月",
+      "uploaderId": 431073645,
+      "title": "沐光之台(2) 共8个(101-108)成就数107 神瞳41-48",
+      "cid": 32297193269,
+      "split": "independent",
+      "frames": [
+        {
+          "ms": 136200,
+          "pngSha256": "a0dd33a29c73c081a0c5ec5495d38506cbbba5e72c34d6db1d69fdc3f884e779",
+          "expected": "Teyvat",
+          "world": [
+            10990.25,
+            20494.86
+          ],
+          "referenceScale": 1.11127,
+          "positionScales": 4,
+          "referenceInliers": 94,
+          "heading": 16
+        },
+        {
+          "ms": 136700,
+          "pngSha256": "d477750b74320ff69a138936b1122f53ae95fc7b1957ad08e007122ac510902a",
+          "expected": "Teyvat",
+          "world": [
+            10989.11,
+            20491.06
+          ],
+          "referenceScale": 1.11106,
+          "positionScales": 4,
+          "referenceInliers": 100,
+          "heading": 346
+        },
+        {
+          "ms": 137200,
+          "pngSha256": "1d3bfbf0cb5b96200ab4aa636b97a74ff13226b477506e9749ac23003e4acc86",
+          "expected": "Teyvat",
+          "world": [
+            10989.14,
+            20491.1
+          ],
+          "referenceScale": 1.11119,
+          "positionScales": 4,
+          "referenceInliers": 95,
+          "heading": 347
+        },
+        {
+          "ms": 137700,
+          "pngSha256": "15613b3ae3407a17ed2800f25195acdaedb6e71be346d7bb50b397a8606dd0c6",
+          "expected": "Teyvat",
+          "world": [
+            10989.15,
+            20491.06
+          ],
+          "referenceScale": 1.11112,
+          "positionScales": 4,
+          "referenceInliers": 94,
+          "heading": 94
+        },
+        {
+          "ms": 138200,
+          "pngSha256": "525fd9549e3e3d99cb7e8909122d378d73e62469477ca5733f4ea2a189ffe6e0",
+          "expected": "Teyvat",
+          "world": [
+            10989.13,
+            20491.07
+          ],
+          "referenceScale": 1.11113,
+          "positionScales": 4,
+          "referenceInliers": 97,
+          "heading": 94
+        }
+      ],
+      "sequence": {
+        "startMs": 136200,
+        "endMs": 138200,
+        "stepMs": 100,
+        "pngSha256": [
+          "a0dd33a29c73c081a0c5ec5495d38506cbbba5e72c34d6db1d69fdc3f884e779",
+          "c31c81c9daebb0bb7b459a21be8a3047c7f81f68a0dc4464594deffed4dfe7bc",
+          "2549c788001725a4f3ff2ce3a8067b54c4851059c09349055f172e6417d0e7d0",
+          "107088c451507532ca2c9000b2862548606f875d84a64f2a52a8c262307c1677",
+          "d4f281bbb1f80338a23114ed1ae43e4c240be271f105cef5f8a05ca37baf8aed",
+          "d477750b74320ff69a138936b1122f53ae95fc7b1957ad08e007122ac510902a",
+          "e6c420d6cb520cd73c8fe746f4392006f55cc1aab74997ebfdf9e7e195e98757",
+          "bd212bd88777582c266c2979fddd92571d4c3f76ec6fc4fd5ede2b6361792b4f",
+          "caf5a6f12acebada117da7fdcd72c2d3a083a46373fb9637786fb8472d959f08",
+          "5d8ebb3602beba5d739066a585ead2ac326ae7f947290cf01052989173f2f6d5",
+          "1d3bfbf0cb5b96200ab4aa636b97a74ff13226b477506e9749ac23003e4acc86",
+          "d064599d7781ae87e6cde6b746bc4bca2f9a0e45d3d5ec3d207b8e55622a5257",
+          "0328efd9dd0dae21b8cc9051fdd8c6a537d9fca7f60a55a095e03f3b14008302",
+          "09bc84c18d4af25e7200690eeb57b4574f8236075ceb653360958864d03f42fa",
+          "a10e23f0a078f0f791f6cdab9accd84ab92adc95ce2f90cca444388bf2840531",
+          "15613b3ae3407a17ed2800f25195acdaedb6e71be346d7bb50b397a8606dd0c6",
+          "e19e41146c03844effb5ffe2375da84a68ebcd1bffa14326b1642b81f078c2e8",
+          "9c02903d460889a95df0605b57c26a17c1e9cd76e3aff658ec48bb282d855215",
+          "1168d26bc3664be70d3e90cb0c7ef20a5d04f21fb0375ef913c6c6b42c840370",
+          "8589fb3b4084a9a14217bfc17ddac2fd40814e736ae59e7b31a4378d0fd729d5",
+          "525fd9549e3e3d99cb7e8909122d378d73e62469477ca5733f4ea2a189ffe6e0"
+        ],
+        "expectedRanges": [
+          {
+            "startMs": 136200,
+            "endMs": 138200,
+            "expected": "Teyvat"
+          }
+        ],
+        "referencePoses": {
+          "136200": [
+            10990.25,
+            20494.86,
+            1.11127
+          ],
+          "136300": [
+            10990.24,
+            20494.83,
+            1.11134
+          ],
+          "136400": [
+            10990.29,
+            20494.81,
+            1.11124
+          ],
+          "136500": [
+            10989.63,
+            20493.03,
+            1.11157
+          ],
+          "136600": [
+            10989.69,
+            20492.97,
+            1.11101
+          ],
+          "136700": [
+            10989.11,
+            20491.06,
+            1.11106
+          ],
+          "136800": [
+            10989.14,
+            20491.05,
+            1.11095
+          ],
+          "136900": [
+            10989.12,
+            20491.03,
+            1.11103
+          ],
+          "137000": [
+            10989.15,
+            20491.08,
+            1.11093
+          ],
+          "137100": [
+            10989.13,
+            20490.97,
+            1.11129
+          ],
+          "137200": [
+            10989.14,
+            20491.1,
+            1.11119
+          ],
+          "137300": [
+            10989.13,
+            20491.06,
+            1.11131
+          ],
+          "137400": [
+            10989.11,
+            20491.1,
+            1.11148
+          ],
+          "137500": [
+            10989.12,
+            20491.09,
+            1.11133
+          ],
+          "137600": [
+            10989.12,
+            20491.05,
+            1.11127
+          ],
+          "137700": [
+            10989.15,
+            20491.06,
+            1.11112
+          ],
+          "137800": [
+            10989.08,
+            20491.1,
+            1.1117
+          ],
+          "137900": [
+            10989.11,
+            20491.09,
+            1.11131
+          ],
+          "138000": [
+            10989.14,
+            20491.04,
+            1.11138
+          ],
+          "138100": [
+            10989.14,
+            20491.06,
+            1.11105
+          ],
+          "138200": [
+            10989.13,
+            20491.07,
+            1.11113
+          ]
+        }
+      }
+    },
+    {
+      "id": "temple",
+      "bvid": "BV1YiDjB8EK9",
+      "part": 7,
+      "region": "柱殿中央区",
+      "width": 1280,
+      "height": 720,
+      "sha256": "af1cc97df1aaf63f71e935607b5b7f766e567c28a14bc3864a058d53b1bb9b1e",
+      "author": "你的影月月",
+      "uploaderId": 431073645,
+      "title": "柱殿中央区(1) 共15个(73-87)成就数86 技忆团块4-6 摹忆因子44",
+      "cid": 37337628931,
+      "split": "independent",
+      "frames": [
+        {
+          "ms": 373300,
+          "pngSha256": "2fde9bcf14958b77d09ce786abd1978e25cd3b11c6e2e3cc730ca80005d7a380",
+          "expected": "TempleOfSpace",
+          "heading": 202
+        },
+        {
+          "ms": 373800,
+          "pngSha256": "b22b4f5e7be421925a1e2bc2bf3616114f692a977798398e10dafc2033c6a579",
+          "expected": "TempleOfSpace",
+          "heading": 236
+        },
+        {
+          "ms": 374300,
+          "pngSha256": "c18bd69ccda9e7eaf31417ef27e9a99177ca1e4768d1b381cf08d3d6184c8929",
+          "expected": "TempleOfSpace",
+          "heading": 240
+        },
+        {
+          "ms": 374800,
+          "pngSha256": "9b09d60e3967d088b136e6b01c05ffb1dfeafba241c741f81c4ff409cb7a6e89",
+          "expected": "TempleOfSpace",
+          "heading": 241
+        },
+        {
+          "ms": 375300,
+          "pngSha256": "ba980daee3103bd1bd40e8d6e760cc5d02772a0689b0625e43ad5ba95dc0a987",
+          "expected": "TempleOfSpace",
+          "heading": 238
+        }
+      ],
+      "sequence": {
+        "startMs": 373300,
+        "endMs": 375300,
+        "stepMs": 100,
+        "pngSha256": [
+          "2fde9bcf14958b77d09ce786abd1978e25cd3b11c6e2e3cc730ca80005d7a380",
+          "0f45b6e53de60c1700a92894ee45c951b4dc08a8121f3ea664a7e108c9495cd6",
+          "1c1a476b9af165797473d71f798271cf3e8a8bf1f6eb8a77a8ff6614c3a8d00e",
+          "49bd8d1d97a4b6dd37d2ac8301bf208b9c286d5486feaf18014a6399c86a723f",
+          "7093bf3c42eaf89cef75849aa0e5b3f05ab29aa6454a70f8b7a069a2ee2384a5",
+          "b22b4f5e7be421925a1e2bc2bf3616114f692a977798398e10dafc2033c6a579",
+          "f8f0fb92e4cea7acd1972527eae48ba83fdbee9941c6fbfe267fc434e4e066f9",
+          "92f656b3c5648768374ebc60bc78f32ec216a2d609da1c8c8bfb1478f78049f2",
+          "faa3cb75533e1672bb29423b3979b7321dffa10ee52c6c7ba1df0bc6c8c447b1",
+          "ae5a49ebf8895d6b506c7244be91c3a0385014ce336000d08488ca798835b532",
+          "c18bd69ccda9e7eaf31417ef27e9a99177ca1e4768d1b381cf08d3d6184c8929",
+          "1d7950bee442ee3f2c51aa200983c3b73d32961c489dae9077bf96ada2fe952e",
+          "0556f0c034c32a86fa8225d1aaf1762720708a67e629055d3a6b17a7d6f0ebba",
+          "efd051431204d9daff2860c6dfd79356016d85dcecba2db9466ab2abdb385aad",
+          "a7158f4665a62b9b8615f4c31fe54ddb51ddbe3e3ad80dc68b3e094a3ba90f35",
+          "9b09d60e3967d088b136e6b01c05ffb1dfeafba241c741f81c4ff409cb7a6e89",
+          "8974c3e080b514119c491aeb88406f91a6508cbf94a1c8fc9c1d557ecbb2229f",
+          "87cbaabd13cfca07a424af71f547f40dfa54e762adffcf4e6274eda524e4139f",
+          "6fb70a79033303eb3af38d97c9aa66331fe0ae558296efb29e7d55d90f56a592",
+          "07976489aeff1ecbd5b9b3bdd12a444e1ef925eec944dbd2b9df909be2d4efb9",
+          "ba980daee3103bd1bd40e8d6e760cc5d02772a0689b0625e43ad5ba95dc0a987"
+        ],
+        "expectedRanges": [
+          {
+            "startMs": 373300,
+            "endMs": 375300,
+            "expected": "TempleOfSpace"
+          }
+        ]
+      }
+    },
+    {
+      "id": "moon-pao",
+      "bvid": "BV1uMTY6aEZv",
+      "part": 6,
+      "region": "浮沤泊",
+      "width": 1280,
+      "height": 720,
+      "sha256": "ab29084623b6e007585c6fbf6965cdf106a0f2414357c884705464bfdcf5099f",
+      "author": "你的影月月",
+      "uploaderId": 431073645,
+      "title": "浮沤泊 共7个(41-47)成就数47 神瞳17-20",
+      "cid": 39557858517,
+      "split": "independent",
+      "frames": [
+        {
+          "ms": 282100,
+          "pngSha256": "3fb67477d4c9ce132d5fcfc425816431c7ab720d05bedc5cb756bc1e991d92fb",
+          "expected": ""
+        },
+        {
+          "ms": 282600,
+          "pngSha256": "ef4c6e89f5285d004dbe2a4094f3c0693a132a2428c264abe61dca7259953149",
+          "expected": ""
+        },
+        {
+          "ms": 283100,
+          "pngSha256": "c060346527707d1ea053a251ca4306cddc88ed218455e6520fe4130fdb75179f",
+          "expected": ""
+        },
+        {
+          "ms": 283600,
+          "pngSha256": "244207a2634d94c5e3c97344bcb5aee2f2590d70fc72dcdb0a8e2eadb07050fc",
+          "expected": ""
+        },
+        {
+          "ms": 284100,
+          "pngSha256": "92ba6cd722d1c2df726b2ac4a686bd7ac3d361c5667227247c47dc71bb60412f",
+          "expected": ""
+        }
+      ],
+      "sequence": {
+        "startMs": 282100,
+        "endMs": 284100,
+        "stepMs": 100,
+        "pngSha256": [
+          "3fb67477d4c9ce132d5fcfc425816431c7ab720d05bedc5cb756bc1e991d92fb",
+          "5225988a288e9caaea6ef00726754ba9b709d49defff992c3e09bca63dcc2f24",
+          "52451db90a6fc0cb4a5de1789c876c561891ac776570b1750fbd09a9df929a43",
+          "0819de5a39e415136d2fdacac766cc8872fd9999c6e9d5fdd8142234bb90c449",
+          "bacd45ee45b838e8cb9a2e6293aabde5d20616ba26ca940b504de554ca6973df",
+          "ef4c6e89f5285d004dbe2a4094f3c0693a132a2428c264abe61dca7259953149",
+          "122a4c4ff9b8a0e4baa6d58e7495b440b08e968873477b2c3d68932aa5878fa8",
+          "1840df31bd90cea1b38a76237312db7137bc43e5c8c59041ea0040bfd0a530ba",
+          "edff33bed917780b29d0483b6bced86f44f5bfb4184f7b07ef9b37590bf57df5",
+          "a07fe5b6a570f8c6899a360d1c3cd407d34030221b8b3bc3370b4a319ab63d58",
+          "c060346527707d1ea053a251ca4306cddc88ed218455e6520fe4130fdb75179f",
+          "31ea2d8499b6922f385238de31209c5233bc3d0184a3082a55dfa851f1db9e10",
+          "8f8604f74e2e18211632f09cbb71bd91564ab0ff6fe9a490c71d983611925ad9",
+          "52d50904f61b0d3e260ac83b4713746648b4dd6f130f6173cc0daee2b06c0ce6",
+          "0d613eb06a600d4082afc07f4d4e658ace62eb25faf324315a8ecd996472f79a",
+          "244207a2634d94c5e3c97344bcb5aee2f2590d70fc72dcdb0a8e2eadb07050fc",
+          "37592a5462c41f2fcfe893ecabb7c145148484313fbff033188608bae3c52586",
+          "e56b53c2f13142669f00d1c68f75f878837f37b20ddbcf2909228f4ff5754be4",
+          "eecf54e1b8d841f848c35b228b70b9e3201defb0b6a5c1c3189ea99479f2d742",
+          "5810ed0da141b038e662a24a5940d01c7b163a0721a6000d8f46f9fca29960f3",
+          "92ba6cd722d1c2df726b2ac4a686bd7ac3d361c5667227247c47dc71bb60412f"
+        ],
+        "expectedRanges": [
+          {
+            "startMs": 282100,
+            "endMs": 284100,
+            "expected": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "skyfire",
+      "bvid": "BV13zoeYeEuJ",
+      "part": 8,
+      "region": "天火之冠",
+      "width": 1280,
+      "height": 720,
+      "sha256": "8cd2edda02dfb4670db21843d23cfbc90bdcfb3a9ae2ec6bb21b265f1f24809b",
+      "author": "你的影月月",
+      "uploaderId": 431073645,
+      "title": "天火之冠 共4个(70-73)成就数73 神瞳25-27",
+      "cid": 29078784919,
+      "split": "independent",
+      "frames": [
+        {
+          "ms": 103400,
+          "pngSha256": "2bfaa0f16b036056ce4165261154e94f2a52ba33d43124cc4b3ba7b1827124f1",
+          "expected": "Teyvat/LayeredMap_3510401",
+          "world": [
+            305.68,
+            662.71
+          ],
+          "referenceScale": 0.82859,
+          "positionScales": 4,
+          "referenceInliers": 11,
+          "heading": 272
+        },
+        {
+          "ms": 103900,
+          "pngSha256": "a457dc0804f6d3598fba90a9de07e027b604f2c4ff2086ee10f397b4d4721fcc",
+          "expected": "Teyvat/LayeredMap_3510401",
+          "world": [
+            304.63,
+            661.16
+          ],
+          "referenceScale": 0.82881,
+          "positionScales": 4,
+          "referenceInliers": 16,
+          "heading": 356
+        },
+        {
+          "ms": 104400,
+          "pngSha256": "579dbbf66dc2e3f7b4126991ad3241965b9b15efa2206ba2f0b3320055ffbe94",
+          "expected": "Teyvat/LayeredMap_3510401",
+          "world": [
+            304.29,
+            661.64
+          ],
+          "referenceScale": 0.82986,
+          "positionScales": 4,
+          "referenceInliers": 11,
+          "heading": 356
+        },
+        {
+          "ms": 104900,
+          "pngSha256": "4cc0653ac936659ab7101d747aaf056672c5d9ecb4ebd6332b0ef6c9550184cb",
+          "expected": "Teyvat/LayeredMap_3510401",
+          "world": [
+            304.33,
+            661.6
+          ],
+          "referenceScale": 0.82979,
+          "positionScales": 4,
+          "referenceInliers": 11,
+          "heading": 356
+        },
+        {
+          "ms": 105400,
+          "pngSha256": "91def5ed142b10e27545f807551569321c28dffeff5bb1ecc8c5c3a6bd19bad9",
+          "expected": "Teyvat/LayeredMap_3510401",
+          "world": [
+            304.66,
+            662.0
+          ],
+          "referenceScale": 0.83446,
+          "positionScales": 4,
+          "referenceInliers": 19,
+          "heading": 356
+        }
+      ],
+      "sequence": {
+        "startMs": 103400,
+        "endMs": 105400,
+        "stepMs": 100,
+        "pngSha256": [
+          "2bfaa0f16b036056ce4165261154e94f2a52ba33d43124cc4b3ba7b1827124f1",
+          "9f3d3627ccc93e654b9808ec89c60b169a26bcaa19626a42b1777ef72c1d6ad2",
+          "2b3c5684b2579b32ec0eb32c0d608980e61b191c96bc6118f59564a536983aad",
+          "b3b53904951837183f2d8da5044d13c7eae0b167c970cab639ff202cea8a6715",
+          "6880e9cfdb24eb91116b2254bdcd9b87f4efd479cfacfa3b33546926573e03e0",
+          "a457dc0804f6d3598fba90a9de07e027b604f2c4ff2086ee10f397b4d4721fcc",
+          "b13db38df7c28789cc2d42f5eb9e556565d3bc1af7e1d4a31382908e05f06801",
+          "d11dee4c386a921ee1ccb10f8b52dab51bbfcbb6a8170fc0792aa1d64f29e6d5",
+          "0cbb0ecdcdf5ae35d4583e4e1ce89fc973ee8e78f08afe7e0136b8245c1a9bca",
+          "31e584e32dc8fd2fec2581695d24351669bd41a2903a2dc28309c1c0e5fb55dd",
+          "579dbbf66dc2e3f7b4126991ad3241965b9b15efa2206ba2f0b3320055ffbe94",
+          "8066e242ae82696321892bae85e3ff05331724151260ee1f4d3de17bae8b79a8",
+          "74663d63e63bf5216beca2bb7d87be36ed4e958b149e2287a000d73887ce79d6",
+          "38a568df0a63092ad1a9c25d9b694297f54f809ab3d55dd69e02dc8ce704104b",
+          "8a19ee7f3d1805569d8f0c8acdafeb0cb41f014d9243bc3bc9fa7b121fa0a371",
+          "4cc0653ac936659ab7101d747aaf056672c5d9ecb4ebd6332b0ef6c9550184cb",
+          "f8b42de7cf6cbf0098b84e996af744718ec03a253b81c18115b5e0e7e1605474",
+          "65a92855c04f9e11ff52bb48338d81b9c1012e5fc3fcae296ca3931e2da42961",
+          "a00cdeb06ebae83de464703cb9a968497c3458606b40c3b340d5bbd725796b05",
+          "1f7fe8d02e9736b33f1a89d0021e6b220eae9ef94e6010c66947ae48c20d1f97",
+          "91def5ed142b10e27545f807551569321c28dffeff5bb1ecc8c5c3a6bd19bad9"
+        ],
+        "expectedRanges": [
+          {
+            "startMs": 103400,
+            "endMs": 105400,
+            "expected": "Teyvat/LayeredMap_3510401"
+          }
+        ],
+        "referencePoses": {
+          "103400": [
+            305.68,
+            662.71,
+            0.82859
+          ],
+          "103500": [
+            305.5,
+            662.69,
+            0.82949
+          ],
+          "103600": [
+            305.4,
+            663.19,
+            0.83242
+          ],
+          "103700": [
+            305.15,
+            662.61,
+            0.83192
+          ],
+          "103800": [
+            304.84,
+            661.36,
+            0.82931
+          ],
+          "103900": [
+            304.63,
+            661.16,
+            0.82881
+          ],
+          "104000": [
+            304.63,
+            661.15,
+            0.82836
+          ],
+          "104100": [
+            304.42,
+            661.19,
+            0.82961
+          ],
+          "104200": [
+            304.36,
+            661.27,
+            0.82923
+          ],
+          "104300": [
+            304.33,
+            661.47,
+            0.82997
+          ],
+          "104400": [
+            304.29,
+            661.64,
+            0.82986
+          ],
+          "104500": [
+            304.23,
+            661.63,
+            0.82987
+          ],
+          "104600": [
+            304.33,
+            661.6,
+            0.82974
+          ],
+          "104700": [
+            304.38,
+            661.6,
+            0.82974
+          ],
+          "104800": [
+            304.26,
+            661.5,
+            0.82971
+          ],
+          "104900": [
+            304.33,
+            661.6,
+            0.82979
+          ],
+          "105000": [
+            304.74,
+            661.84,
+            0.83394
+          ],
+          "105100": [
+            304.63,
+            661.9,
+            0.83373
+          ],
+          "105200": [
+            304.72,
+            661.9,
+            0.83374
+          ],
+          "105300": [
+            304.63,
+            661.84,
+            0.83413
+          ],
+          "105400": [
+            304.66,
+            662.0,
+            0.83446
+          ]
+        }
+      }
+    },
+    {
+      "id": "platform",
+      "bvid": "BV13zoeYeEuJ",
+      "part": 20,
+      "region": "拟星的台座",
+      "width": 1280,
+      "height": 720,
+      "sha256": "e18188079e155ea6caed7b4e657d6a9247795d0dbc28336b5335b571e391c2df",
+      "author": "你的影月月",
+      "uploaderId": 431073645,
+      "title": "拟星的台座(2) 共13个(205-217)成就数214 神瞳60",
+      "cid": 29084681433,
+      "split": "independent",
+      "frames": [
+        {
+          "ms": 191500,
+          "pngSha256": "c83ae033a45d6c28832be1e4bcc96e3663296c686d47f45f8c62f300771a0181",
+          "expected": "AncientSacredMountain/-1",
+          "world": [
+            2490.72,
+            1804.0
+          ],
+          "referenceScale": 0.41622,
+          "positionScales": 4,
+          "referenceInliers": 43,
+          "heading": 221
+        },
+        {
+          "ms": 192000,
+          "pngSha256": "61eca865a5fbd8c6de0e1eff64171276d0353ebfdc25528131ef22a96e8c6575",
+          "expected": "AncientSacredMountain/-1",
+          "world": [
+            2490.46,
+            1804.44
+          ],
+          "referenceScale": 0.41605,
+          "positionScales": 4,
+          "referenceInliers": 40,
+          "heading": 220
+        },
+        {
+          "ms": 192500,
+          "pngSha256": "04b7f8cac9fba37b859d1ea01d0992bb6eb867db3735118f16b6f42784d50785",
+          "expected": "AncientSacredMountain/-1",
+          "world": [
+            2490.42,
+            1804.41
+          ],
+          "referenceScale": 0.41608,
+          "positionScales": 4,
+          "referenceInliers": 42,
+          "heading": 220
+        },
+        {
+          "ms": 193000,
+          "pngSha256": "a9557971afff76efa63ffa00ce0689a2dc70d11f58575bc01a2e1102e9d49dbc",
+          "expected": "AncientSacredMountain/-1",
+          "world": [
+            2490.58,
+            1803.97
+          ],
+          "referenceScale": 0.41596,
+          "positionScales": 4,
+          "referenceInliers": 37,
+          "heading": 274
+        },
+        {
+          "ms": 193500,
+          "pngSha256": "c1eb14d3b9c687da3ab7c869c576f6bf782e34f145da4e841f60f3ca21d4d1cb",
+          "expected": "AncientSacredMountain/-1",
+          "world": [
+            2490.63,
+            1803.83
+          ],
+          "referenceScale": 0.41593,
+          "positionScales": 4,
+          "referenceInliers": 38,
+          "heading": 272
+        }
+      ],
+      "sequence": {
+        "startMs": 191500,
+        "endMs": 193500,
+        "stepMs": 100,
+        "pngSha256": [
+          "c83ae033a45d6c28832be1e4bcc96e3663296c686d47f45f8c62f300771a0181",
+          "9249b51570780e03576ded251fb97ba2d3bad1f83ce5bc900ccaa993e490fe3e",
+          "b1ef19d5275c9907f8dcdc30c3700601cd26c83f1ff7cf6822d8e76d3fb92174",
+          "b004156b87160f4bf20554448d3411eb2391c055b170e1d86910775347f4aaae",
+          "9b3d2cb6ead210a6c54cbeca0014a81e1fcd21dca42010b3da80a93f309258b3",
+          "61eca865a5fbd8c6de0e1eff64171276d0353ebfdc25528131ef22a96e8c6575",
+          "093f2035be3722e491d6c2c655691c5b4019fa7b0f3694c8dc82f84eaf3b98a6",
+          "49583df63804e0f7690a6fa38bb33b11182f7401371621beea17d0e54f2e0331",
+          "1c8986e59438e7b0a6a7991f6f43e793e9578df21a06e53ad0551022c3ef29ca",
+          "b26289789135fdb6b759b60cdbd4c3cd649331af21fdbc647681c9cf2a8fdeb9",
+          "04b7f8cac9fba37b859d1ea01d0992bb6eb867db3735118f16b6f42784d50785",
+          "6550ccc261397bc8d7d07fbeb1dc0ebad00f41e0b53ea17f6957597751415364",
+          "b7d2d2a5a3591ea6a649caeb7af282c5d2dbcce71a4589f7e0dc438b4cb98756",
+          "482a9fb46679b512540f4baff45f7e7cc4df918ccf2b2a1fd00bba94bac852d3",
+          "2b1191524374456a70e879f15f14538fb609231ad177357cbdaf84f1165fce9a",
+          "a9557971afff76efa63ffa00ce0689a2dc70d11f58575bc01a2e1102e9d49dbc",
+          "d0b2e286634a7f61c600264b91060704f6a2b89ee08f54da2a86f2226109e2c4",
+          "64283c3b571e85e86395e108f5044fc33cf14d108588af80bfc7ff4ac78b0914",
+          "2ba00c866734332fba19d6cf6f2d1bc9d83de6198dda11eaa169ee90e987780b",
+          "6c7026a26f258e8444f59ad83ee2e75bfda719ca8d6c0f44ba336ed84520761b",
+          "c1eb14d3b9c687da3ab7c869c576f6bf782e34f145da4e841f60f3ca21d4d1cb"
+        ],
+        "expectedRanges": [
+          {
+            "startMs": 191500,
+            "endMs": 193500,
+            "expected": "AncientSacredMountain/-1"
+          }
+        ],
+        "referencePoses": {
+          "191500": [
+            2490.72,
+            1804.0,
+            0.41622
+          ],
+          "191600": [
+            2490.67,
+            1804.06,
+            0.41642
+          ],
+          "191700": [
+            2490.73,
+            1804.04,
+            0.41607
+          ],
+          "191800": [
+            2490.64,
+            1804.1,
+            0.41596
+          ],
+          "191900": [
+            2490.46,
+            1804.43,
+            0.41602
+          ],
+          "192000": [
+            2490.46,
+            1804.44,
+            0.41605
+          ],
+          "192100": [
+            2490.49,
+            1804.4,
+            0.41601
+          ],
+          "192200": [
+            2490.44,
+            1804.41,
+            0.41607
+          ],
+          "192300": [
+            2490.44,
+            1804.42,
+            0.41594
+          ],
+          "192400": [
+            2490.43,
+            1804.4,
+            0.41593
+          ],
+          "192500": [
+            2490.42,
+            1804.41,
+            0.41608
+          ],
+          "192600": [
+            2490.46,
+            1804.4,
+            0.41589
+          ],
+          "192700": [
+            2490.42,
+            1804.39,
+            0.41615
+          ],
+          "192800": [
+            2490.46,
+            1804.38,
+            0.41608
+          ],
+          "192900": [
+            2490.45,
+            1804.37,
+            0.41594
+          ],
+          "193000": [
+            2490.58,
+            1803.97,
+            0.41596
+          ],
+          "193100": [
+            2490.58,
+            1803.95,
+            0.41586
+          ],
+          "193200": [
+            2490.65,
+            1803.78,
+            0.41611
+          ],
+          "193300": [
+            2490.66,
+            1803.77,
+            0.41601
+          ],
+          "193400": [
+            2490.68,
+            1803.77,
+            0.41596
+          ],
+          "193500": [
+            2490.63,
+            1803.83,
+            0.41593
+          ]
+        }
+      }
+    },
+    {
+      "id": "chasm20-hd",
+      "bvid": "BV1ru411v7jr",
+      "part": 20,
+      "region": "层岩巨渊",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "7f7711da49d6601efc5800c26a2c3a5ae9ffd58c9e6e83feb63e2a2f37549482",
+      "author": "你的影月月",
+      "uploaderId": 431073645,
+      "title": "荧光狭道(3) 共4个(235-238)",
+      "cid": 982364703,
+      "split": "independent",
+      "frames": [
+        {
+          "ms": 119300,
+          "pngSha256": "73eb252fb66b2aea15b47dcef3e3c11fc3f3c85a8e3e95e86a2a3fb23c71cbac",
+          "expected": "TheChasm",
+          "world": [
+            831.37,
+            1541.88
+          ],
+          "referenceScale": 0.5554,
+          "positionScales": 4,
+          "referenceInliers": 117,
+          "heading": 223
+        },
+        {
+          "ms": 119800,
+          "pngSha256": "3612b50fa85e3d376d91029e152c44a8ce4e547389cf13c464f0a540e233e00d",
+          "expected": "TheChasm",
+          "world": [
+            829.63,
+            1543.67
+          ],
+          "referenceScale": 0.55554,
+          "positionScales": 4,
+          "referenceInliers": 112,
+          "heading": 223
+        },
+        {
+          "ms": 120300,
+          "pngSha256": "bbe0dddd7a5cb8975567bb037f2510a93ef87ae8b2a99231deb9f312d1252251",
+          "expected": "TheChasm",
+          "world": [
+            828.37,
+            1544.9
+          ],
+          "referenceScale": 0.55517,
+          "positionScales": 4,
+          "referenceInliers": 106,
+          "heading": 224
+        },
+        {
+          "ms": 120800,
+          "pngSha256": "aa8e7333f335ab09b32038dc20e8c09296838fa7a779d01c49b0afe54a87fab9",
+          "expected": "TheChasm",
+          "world": [
+            826.2,
+            1547.05
+          ],
+          "referenceScale": 0.55511,
+          "positionScales": 4,
+          "referenceInliers": 98,
+          "heading": 228
+        },
+        {
+          "ms": 121300,
+          "pngSha256": "4b6f90fe19b4711101a7c9dacfd61ff350a3684117b23c73eda37f7d14a68e28",
+          "expected": "TheChasm",
+          "world": [
+            823.76,
+            1548.88
+          ],
+          "referenceScale": 0.55543,
+          "positionScales": 4,
+          "referenceInliers": 108,
+          "heading": 237
+        }
+      ],
+      "sequence": {
+        "startMs": 119300,
+        "endMs": 121300,
+        "stepMs": 100,
+        "pngSha256": [
+          "73eb252fb66b2aea15b47dcef3e3c11fc3f3c85a8e3e95e86a2a3fb23c71cbac",
+          "1c8069d8d73b6e604c50ad749bf56171d15773204041a660060beacfa724ec55",
+          "45014745584807ce31a40f3c9307a7954149ed7f9d2ff6c2da6ce6a5f04f7ace",
+          "e002c3b4f4bfe284b5f94ec8494788ecc96d9690c88e108701c5a18a132a0a27",
+          "b13e54ca2080661ad7c8ee3b4a3e97a20a27ddc777b92b186432ac23d0140e5a",
+          "3612b50fa85e3d376d91029e152c44a8ce4e547389cf13c464f0a540e233e00d",
+          "d250119583ae6d937714f56c5a9f65bf483be7880efa3d1500680f628272c1f6",
+          "86f2409891c4987e775ee0974cb31f7f26e275b55deab14a445bd9d0187c7305",
+          "9a3cd730222ad3e37cadd03e53a0db433b1d607f13155f05700034e2f05061d0",
+          "5190478ea7c510438012bd6dcdf7b3c1fcbc47eee228b91e921829b5d0a30d79",
+          "bbe0dddd7a5cb8975567bb037f2510a93ef87ae8b2a99231deb9f312d1252251",
+          "9d7d71b79b14a0f6a288cfe77362e7d5712a6acc6f7866a90670a55ec534985a",
+          "714e33c6b434e149aa920aa2ff51f357da4492fadcc74fda6bf3d894b469954b",
+          "8b48db9c3e4d0ff6a3325bbeb371ed2462021e43f0b8f10079911b74251b0762",
+          "a31b77f757b42d52c1a8ff69c5f764f79aa056b75ef4cb60607594d90a564198",
+          "aa8e7333f335ab09b32038dc20e8c09296838fa7a779d01c49b0afe54a87fab9",
+          "16de16ee37cb5b466369f3efd8eb1d124669d05e9f2b29e57a0350000361f9ab",
+          "c27223e0089baf4438388c0fb7ce4acf6d02014502c2f8290ae27075d7af6f1b",
+          "862942147edbaeb533d671598abe03695226a8d18e6c8a447c836f465fc78018",
+          "7e77e4530a4a3ca1678c25e840d597a1b0a0a7fc1cabf2261eba3a5185d073b1",
+          "4b6f90fe19b4711101a7c9dacfd61ff350a3684117b23c73eda37f7d14a68e28"
+        ],
+        "expectedRanges": [
+          {
+            "startMs": 119300,
+            "endMs": 121300,
+            "expected": "TheChasm"
+          }
+        ],
+        "referencePoses": {
+          "119300": [
+            831.37,
+            1541.88,
+            0.5554
+          ],
+          "119400": [
+            831.36,
+            1541.88,
+            0.55542
+          ],
+          "119500": [
+            830.69,
+            1542.52,
+            0.55522
+          ],
+          "119600": [
+            830.24,
+            1543.02,
+            0.55548
+          ],
+          "119700": [
+            829.91,
+            1543.36,
+            0.55548
+          ],
+          "119800": [
+            829.63,
+            1543.67,
+            0.55554
+          ],
+          "119900": [
+            829.63,
+            1543.68,
+            0.5555
+          ],
+          "120000": [
+            828.89,
+            1544.38,
+            0.5554
+          ],
+          "120100": [
+            828.89,
+            1544.38,
+            0.55532
+          ],
+          "120200": [
+            828.38,
+            1544.91,
+            0.55527
+          ],
+          "120300": [
+            828.37,
+            1544.9,
+            0.55517
+          ],
+          "120400": [
+            827.67,
+            1545.56,
+            0.55509
+          ],
+          "120500": [
+            827.09,
+            1546.16,
+            0.55543
+          ],
+          "120600": [
+            826.56,
+            1546.61,
+            0.55527
+          ],
+          "120700": [
+            826.22,
+            1547.05,
+            0.55516
+          ],
+          "120800": [
+            826.2,
+            1547.05,
+            0.55511
+          ],
+          "120900": [
+            825.53,
+            1547.62,
+            0.55547
+          ],
+          "121000": [
+            825.6,
+            1547.61,
+            0.5553
+          ],
+          "121100": [
+            824.6,
+            1548.29,
+            0.55548
+          ],
+          "121200": [
+            824.59,
+            1548.32,
+            0.55528
+          ],
+          "121300": [
+            823.76,
+            1548.88,
+            0.55543
+          ]
+        }
+      }
+    },
+    {
+      "id": "caesareum",
+      "bvid": "BV1ot421w7aL",
+      "part": 1,
+      "region": "切萨勒姆宫",
+      "width": 1280,
+      "height": 720,
+      "sha256": "3030b1b6189145b52c658304914d7d6a74409e6c934727267302a0d7dd9669cd",
+      "author": "挽昼驱动盘",
+      "uploaderId": 290842813,
+      "title": "切萨勒姆宫",
+      "cid": 1518287499,
+      "split": "independent",
+      "frames": [
+        {
+          "ms": 27100,
+          "pngSha256": "ef92dc44b9344a197ab52dbd2c17a9a2848667c1e007d5dcb7db0e621e1d3e7b",
+          "expected": "SeaOfBygoneEras",
+          "world": [
+            1501.95,
+            1603.04
+          ],
+          "referenceScale": 2.49868,
+          "positionScales": 3,
+          "referenceInliers": 18
+        },
+        {
+          "ms": 27600,
+          "pngSha256": "cf3df43a53349fd7e6ffd57cb9149122ab2167d8b01128c9d8d39f2612557b86",
+          "expected": "SeaOfBygoneEras",
+          "world": [
+            1499.65,
+            1607.92
+          ],
+          "referenceScale": 2.50233,
+          "positionScales": 3,
+          "referenceInliers": 16
+        },
+        {
+          "ms": 28100,
+          "pngSha256": "d1f8c6440f09a6ac9424cecfa8e87e60c651cfbdcb591934f199b90e03899cb3",
+          "expected": "SeaOfBygoneEras",
+          "world": [
+            1497.8,
+            1611.77
+          ],
+          "referenceScale": 2.4833,
+          "positionScales": 3,
+          "referenceInliers": 12
+        },
+        {
+          "ms": 28600,
+          "pngSha256": "e8dbd4f86d03c383349359853f15da8a553667b129facb7e6ad9ed65799f89a5",
+          "expected": "SeaOfBygoneEras",
+          "world": [
+            1496.21,
+            1615.68
+          ],
+          "referenceScale": 2.4864,
+          "positionScales": 4,
+          "referenceInliers": 11
+        },
+        {
+          "ms": 29100,
+          "pngSha256": "230044970af3e00e6217c2f6d9aa263fa9cc58e9e29369a89b9e5b89bd988ef4",
+          "expected": "SeaOfBygoneEras",
+          "world": [
+            1494.14,
+            1619.52
+          ],
+          "referenceScale": 2.49011,
+          "positionScales": 4,
+          "referenceInliers": 17
+        }
+      ],
+      "sequence": {
+        "startMs": 27100,
+        "endMs": 29100,
+        "stepMs": 100,
+        "pngSha256": [
+          "ef92dc44b9344a197ab52dbd2c17a9a2848667c1e007d5dcb7db0e621e1d3e7b",
+          "711b850325a43214524dd842953d3f693e23a2b216a48250d14c412cfc0ddbfd",
+          "79c9773416393682f58036656ba951fb0bdc93e8137a96dd0788db220959faf1",
+          "754c8aa57b579706685563c7f78005932c0c2ac987aa531e593e190765824fa6",
+          "6852da8db5337d0c5ba6efd87626f4d1975d5097579e603a18f3010eb50e2aa2",
+          "cf3df43a53349fd7e6ffd57cb9149122ab2167d8b01128c9d8d39f2612557b86",
+          "60a0e22fda39c1421c19683298739f1f1deecc2ed2ced526e20506b45dcb348c",
+          "444c26f5c439f6334da724c784a69108e91a7bb084e24466c37e7d8da7acc60c",
+          "fa176254d9b300aab6e53ec71074496b96632094b8627f139af7e18723126f49",
+          "7b26e16b3f970e6b2e270f585990fa09e89f78b2a0d388516a8f74a91f6d4466",
+          "d1f8c6440f09a6ac9424cecfa8e87e60c651cfbdcb591934f199b90e03899cb3",
+          "42f043d04972e20c7a1b15c291de98285df24ecbf89b2eb64cc9250e89a09d8e",
+          "ea1da96dd341d845ca2c5825b82506b2416a3d8cc5bb86af9cd0c4579184e31a",
+          "529fe3043279e092d30872fa0fda7a9117862aa242edea30f13023b8518b42fd",
+          "88a3e76ef711cd3834e536319ddca48a8e28ce27660d32a96010c050b7bb98f5",
+          "e8dbd4f86d03c383349359853f15da8a553667b129facb7e6ad9ed65799f89a5",
+          "9d15ae37d24f8f3a4d96248542161c125f20ccff12ddd0de7cb00f4db19e1c63",
+          "fcb341980bfa2453e3949ae5de5097edb0662b1eb16852829755725ebd72fce1",
+          "572e20f7a4dde844adba85e6a1b2b6a7af9a6724e659fa830ca61ea72dc7a63b",
+          "855dc471fd2afb222d2e939714148ded3c7630b10064251ec24c3e79b7a02bbc",
+          "230044970af3e00e6217c2f6d9aa263fa9cc58e9e29369a89b9e5b89bd988ef4"
+        ],
+        "expectedRanges": [
+          {
+            "startMs": 27100,
+            "endMs": 29100,
+            "expected": "SeaOfBygoneEras"
+          }
+        ],
+        "referencePoses": {
+          "27100": [
+            1501.95,
+            1603.04,
+            2.49868
+          ],
+          "27200": [
+            1501.51,
+            1604.13,
+            2.49458
+          ],
+          "27300": [
+            1501.24,
+            1604.97,
+            2.49185
+          ],
+          "27400": [
+            1501.14,
+            1605.5,
+            2.49399
+          ],
+          "27500": [
+            1500.24,
+            1607.06,
+            2.49768
+          ],
+          "27600": [
+            1499.65,
+            1607.92,
+            2.50233
+          ],
+          "27700": [
+            1499.21,
+            1608.68,
+            2.50084
+          ],
+          "27800": [
+            1498.87,
+            1608.95,
+            2.49479
+          ],
+          "27900": [
+            1499.08,
+            1609.75,
+            2.49213
+          ],
+          "28000": [
+            1498.49,
+            1610.61,
+            2.49279
+          ],
+          "28100": [
+            1497.8,
+            1611.77,
+            2.4833
+          ],
+          "28200": [
+            1497.52,
+            1612.58,
+            2.49369
+          ],
+          "28300": [
+            1497.27,
+            1613.13,
+            2.49794
+          ],
+          "28400": [
+            1497.04,
+            1613.63,
+            2.48922
+          ],
+          "28500": [
+            1496.69,
+            1614.97,
+            2.49273
+          ],
+          "28600": [
+            1496.21,
+            1615.68,
+            2.4864
+          ],
+          "28700": [
+            1495.53,
+            1616.46,
+            2.49026
+          ],
+          "28800": [
+            1495.41,
+            1616.88,
+            2.49869
+          ],
+          "28900": [
+            1495.07,
+            1617.84,
+            2.49729
+          ],
+          "29000": [
+            1494.73,
+            1618.22,
+            2.49663
+          ],
+          "29100": [
+            1494.14,
+            1619.52,
+            2.49011
+          ]
+        }
+      }
+    },
+    {
+      "id": "anticus",
+      "bvid": "BV1ot421w7aL",
+      "part": 2,
+      "region": "安提库旧港",
+      "width": 1280,
+      "height": 720,
+      "sha256": "69b74f145443b525ef62f1a3403f7a25374af25b6ae595060427dfd5c566a6ea",
+      "author": "挽昼驱动盘",
+      "uploaderId": 290842813,
+      "title": "安提库旧港",
+      "cid": 1518318259,
+      "split": "independent",
+      "frames": [
+        {
+          "ms": 56700,
+          "pngSha256": "8b13aaf020c9265acf0eef7009e42774c2120d680352e27cc26fd5f80c822121",
+          "expected": "SeaOfBygoneEras/-1",
+          "world": [
+            1485.39,
+            1301.39
+          ],
+          "referenceScale": 1.25229,
+          "positionScales": 4,
+          "referenceInliers": 10
+        },
+        {
+          "ms": 57200,
+          "pngSha256": "40160a749285ade6a80306118f788d599369e5ee72fff1bb9b1104d4d0ae34ff",
+          "expected": ""
+        },
+        {
+          "ms": 57700,
+          "pngSha256": "d792a631dcbe498d69908991d1bf52803148312884866ae569a1fc4de9aa9357",
+          "expected": ""
+        },
+        {
+          "ms": 58200,
+          "pngSha256": "9faf46033f19035f75490691a153d7aa3f8dcb044d2fa2724b061e9fc976fcfc",
+          "expected": ""
+        },
+        {
+          "ms": 58700,
+          "pngSha256": "d5707fe3af624ab8b0f45c980822671a46bd38df38f73d5aa670b6293a0cdb59",
+          "expected": ""
+        }
+      ],
+      "sequence": {
+        "startMs": 56700,
+        "endMs": 58700,
+        "stepMs": 100,
+        "pngSha256": [
+          "8b13aaf020c9265acf0eef7009e42774c2120d680352e27cc26fd5f80c822121",
+          "83b359a9943aa3d45f00c6d852e62ff746a71d9219f7c80f08e2c7c5d27fc39b",
+          "7b864e36f46e8068f21366cd3aa826f736e0e76d46d22f01afd32eca6954a3ee",
+          "f64328d724973f5e27df1e2ae6579c00515cea295c2943165d886aec744aabe2",
+          "510840f2f2a39d985e9a571dbb2abfb8d960e4740310bb07ef038f5b5becaf82",
+          "40160a749285ade6a80306118f788d599369e5ee72fff1bb9b1104d4d0ae34ff",
+          "08f2a74f2dbde0402ac5b40d91e9cd9a73cd97211a253e9bf814b7093464757a",
+          "b845b5ef0f90c13847dc45d926284f4e5bfd33645132c1d4069b20223d919a44",
+          "dfc8d3d5cc3619788179e8a27eabb0e814200e88e073a11aa142556258f46199",
+          "f69ddb5292f7a0e123f13f2e6900a9909b292ee50ff74bbb72a3c3a6f1769a77",
+          "d792a631dcbe498d69908991d1bf52803148312884866ae569a1fc4de9aa9357",
+          "3a2775b8991411f72b001e01e97e4c65d0323a48164cafb36b1112300749bbd9",
+          "8540cd6c8217eead5302ad321b3ba13d98d8196e565a0c7431ec57aa2ba03895",
+          "ab4541f974f21eb90f3e37b30a6ca8d2f28889158b45d6490ec2c48dee0d14e1",
+          "dd6b0d08d4d07824a7fbf82d96588215de0ce79b775b0d9bc707bcf0ff670be1",
+          "9faf46033f19035f75490691a153d7aa3f8dcb044d2fa2724b061e9fc976fcfc",
+          "32a7b41a1d3e01b9cc286eeed5141180fd991f7faf63a12a188a1b313dc9aab1",
+          "776ac56c83d0a7335a879b0ebb7250a561b823051c96cf95657bf22e56cf96c0",
+          "5bb3d97b0d8f153be1403153f2895408c6a651dd25229db30a8aea724b7bc9a6",
+          "f0239cfc2c64956df7325efda1e9ac55c929136f5267e39dc8e4766a04caa89f",
+          "d5707fe3af624ab8b0f45c980822671a46bd38df38f73d5aa670b6293a0cdb59"
+        ],
+        "expectedRanges": [
+          {
+            "startMs": 56700,
+            "endMs": 56700,
+            "expected": "SeaOfBygoneEras/-1"
+          },
+          {
+            "startMs": 56900,
+            "endMs": 58700,
+            "expected": ""
+          }
+        ],
+        "referencePoses": {
+          "56700": [
+            1485.39,
+            1301.39,
+            1.25229
+          ]
+        }
+      }
+    },
+    {
+      "id": "lava",
+      "bvid": "BV14Z421L7DN",
+      "part": 28,
+      "region": "溶水域地下",
+      "title": "溶水域地下 共12个(290-301)成就数299 神瞳85-90",
+      "cid": 28438236929,
+      "uploaderId": 431073645,
+      "uploader": "你的影月月",
+      "sha256": "83be88a1713a8fa9aa873848e994c18a4345dfa6f83a31423b6ba687b195ee24",
+      "width": 1280,
+      "height": 720,
+      "split": "independent",
+      "frames": [
+        {
+          "ms": 177200,
+          "pngSha256": "2d100d93935faed16389ad05fdcca7b7c1270180899dd34d617d10e5e8504f71",
+          "expected": "Teyvat/LayeredMap_3430602",
+          "world": [
+            606.19,
+            352.56
+          ],
+          "referenceScale": 0.83239,
+          "positionScales": 4,
+          "referenceInliers": 37,
+          "heading": 31
+        },
+        {
+          "ms": 177700,
+          "pngSha256": "958d91e102a904863d9c8846432c2c6c9a9ec075f8b8a3a10b61453ee84c3258",
+          "expected": "Teyvat/LayeredMap_3430602",
+          "world": [
+            608.0,
+            347.12
+          ],
+          "referenceScale": 0.83341,
+          "positionScales": 4,
+          "referenceInliers": 33,
+          "heading": 1
+        },
+        {
+          "ms": 178200,
+          "pngSha256": "c01c43833232bad9654d2dac8570d2fb19f26f2fcbe5b802c151481eb1e028ef",
+          "expected": "Teyvat/LayeredMap_3430602",
+          "world": [
+            609.19,
+            339.13
+          ],
+          "referenceScale": 0.83441,
+          "positionScales": 4,
+          "referenceInliers": 41,
+          "heading": 35
+        },
+        {
+          "ms": 178700,
+          "pngSha256": "b6c140213760a9bc413a9179b481cf12c859f2dc8852934d8bbd2c28b12889c3",
+          "expected": "Teyvat/LayeredMap_3430602",
+          "world": [
+            613.3,
+            333.46
+          ],
+          "referenceScale": 0.83326,
+          "positionScales": 4,
+          "referenceInliers": 42,
+          "heading": 35
+        },
+        {
+          "ms": 179200,
+          "pngSha256": "383c459c853d1e9d8fba7cecb75376dbc8c77bbb1884d6a5576d214ebda93bfe",
+          "expected": "Teyvat/LayeredMap_3430602",
+          "world": [
+            617.3,
+            327.79
+          ],
+          "referenceScale": 0.83266,
+          "positionScales": 4,
+          "referenceInliers": 51,
+          "heading": 36
+        }
+      ],
+      "sequence": {
+        "startMs": 177200,
+        "endMs": 179200,
+        "stepMs": 100,
+        "pngSha256": [
+          "2d100d93935faed16389ad05fdcca7b7c1270180899dd34d617d10e5e8504f71",
+          "9f4da510a05a26596d6756f24bddb2bb228e5afc1a1061393e10a23414a86f16",
+          "e5b8dac9a536e7a5f2d69573a4ab19c2ad67029f29bc9dd07f44065b99fafeec",
+          "c97a832fd1c990314287a5e13cf63586410fd61b02414e5447862adc643c3479",
+          "3c1b4954d715dae0eac82f5404cf8cf85692de5440970920491012ecd7a9efd5",
+          "958d91e102a904863d9c8846432c2c6c9a9ec075f8b8a3a10b61453ee84c3258",
+          "ef3d0e1a2585ae25181dc370d7c274287421c11e47c9251887b3cc4f4f40132c",
+          "ac00b8e32bfd6b1131d627db402869376fdfab4ebf0c3e0db4b8cde3e15874bd",
+          "41224676241e38b4ed550860959b570d72903102e7747cc3084e177707e1492e",
+          "7a8df8b8255d40a26bb14d8792214728d365b8fca4efad3f77bbd6401a13e992",
+          "c01c43833232bad9654d2dac8570d2fb19f26f2fcbe5b802c151481eb1e028ef",
+          "30bdb77c24bb7ac775bb92f25a2dd701129fd0188bb7add261b45b0b996c4d21",
+          "98ce89e4af853889e4eb4345b4f2474e2dbd327aa124f006548b34107baf48a5",
+          "795ba3c7503ab1b619b9496fca0c0ea76f0a6391e88785a78c30b03af9addfc2",
+          "06f27405a73722fa090ec6ab7b7eb06f09e6f715d8a2c6a1394144c129f22476",
+          "b6c140213760a9bc413a9179b481cf12c859f2dc8852934d8bbd2c28b12889c3",
+          "b8e892d0052e17985e7d8b133eb2ef74d6a5c37ac1ff3ab8093184d286b0f153",
+          "9c61f93b827b7888c63e02d6112b958e61bbd925385b0f9fd36ff9a75f7ae26a",
+          "ecaca5744068c8baaf6bba6560cdc4fb33eca3b69ace9e22646ca754e3f9db66",
+          "1e30726923f3fb6c9d98590db363d4b5a24dae7b0506ac7caf669094810c5c14",
+          "383c459c853d1e9d8fba7cecb75376dbc8c77bbb1884d6a5576d214ebda93bfe"
+        ],
+        "expectedRanges": [
+          {
+            "startMs": 177200,
+            "endMs": 179200,
+            "expected": "Teyvat/LayeredMap_3430602"
+          }
+        ],
+        "referencePoses": {
+          "177200": [
+            606.19,
+            352.56,
+            0.83239
+          ],
+          "177300": [
+            607.07,
+            351.68,
+            0.83319
+          ],
+          "177400": [
+            607.75,
+            350.89,
+            0.83296
+          ],
+          "177500": [
+            607.68,
+            350.79,
+            0.83262
+          ],
+          "177600": [
+            607.95,
+            350.0,
+            0.8332
+          ],
+          "177700": [
+            608.0,
+            347.12,
+            0.83341
+          ],
+          "177800": [
+            607.78,
+            345.16,
+            0.83372
+          ],
+          "177900": [
+            607.64,
+            342.89,
+            0.83289
+          ],
+          "178000": [
+            607.52,
+            341.37,
+            0.83388
+          ],
+          "178100": [
+            608.14,
+            340.44,
+            0.83402
+          ],
+          "178200": [
+            609.19,
+            339.13,
+            0.83441
+          ],
+          "178300": [
+            609.97,
+            338.12,
+            0.83404
+          ],
+          "178400": [
+            610.58,
+            337.37,
+            0.83434
+          ],
+          "178500": [
+            611.25,
+            336.24,
+            0.83348
+          ],
+          "178600": [
+            612.67,
+            334.32,
+            0.83373
+          ],
+          "178700": [
+            613.3,
+            333.46,
+            0.83326
+          ],
+          "178800": [
+            614.04,
+            332.51,
+            0.83343
+          ],
+          "178900": [
+            614.76,
+            331.38,
+            0.83387
+          ],
+          "179000": [
+            615.52,
+            330.34,
+            0.83365
+          ],
+          "179100": [
+            616.79,
+            328.6,
+            0.83317
+          ],
+          "179200": [
+            617.3,
+            327.79,
+            0.83266
+          ]
+        }
+      }
+    },
+    {
+      "id": "merusea",
+      "bvid": "BV1Cm4y1n7VS",
+      "part": 7,
+      "region": "海沫村",
+      "title": "海沫村 共32个(49-80)成就数80 神瞳19-22 神秘的书页13",
+      "cid": 1236683060,
+      "uploaderId": 431073645,
+      "uploader": "你的影月月",
+      "sha256": "474e953814082f3d7b652904dc26301255f8eafd4ccb83134562107b3f64edae",
+      "width": 1280,
+      "height": 720,
+      "split": "independent",
+      "frames": [
+        {
+          "ms": 410400,
+          "pngSha256": "ccbfde08100436b95e849c390f84f6228c8c941881ba57c51c9c2c817f5972f8",
+          "expected": "Teyvat/LayeredMap_3340302",
+          "world": [
+            971.04,
+            404.07
+          ],
+          "referenceScale": 0.83336,
+          "positionScales": 4,
+          "referenceInliers": 70,
+          "heading": 356
+        },
+        {
+          "ms": 410900,
+          "pngSha256": "c902fc811e909f65374e2199984d1d18082600b2104cd03c20c8a4e4b3975aff",
+          "expected": "Teyvat/LayeredMap_3340302",
+          "world": [
+            969.12,
+            400.61
+          ],
+          "referenceScale": 0.83366,
+          "positionScales": 4,
+          "referenceInliers": 69,
+          "heading": 313
+        },
+        {
+          "ms": 411400,
+          "pngSha256": "d5c0f5ebc810b18ba9af81a7100369371de8438188d1b10cda232ef90798251e",
+          "expected": "Teyvat/LayeredMap_3340302",
+          "world": [
+            967.46,
+            396.9
+          ],
+          "referenceScale": 0.8336,
+          "positionScales": 4,
+          "referenceInliers": 73,
+          "heading": 356
+        },
+        {
+          "ms": 411900,
+          "pngSha256": "8371fc65572758d25ba36fe36bfbb76509bed1ab821e29eb48df6dc66c9d4f01",
+          "expected": "Teyvat/LayeredMap_3340302",
+          "world": [
+            967.41,
+            396.85
+          ],
+          "referenceScale": 0.8337,
+          "positionScales": 4,
+          "referenceInliers": 68,
+          "heading": 356
+        },
+        {
+          "ms": 412400,
+          "pngSha256": "b5d8c311f71b895134443582221e8458d85e579c42fbc19014809ec132292e9a",
+          "expected": "Teyvat/LayeredMap_3340302",
+          "world": [
+            967.5,
+            396.81
+          ],
+          "referenceScale": 0.83375,
+          "positionScales": 4,
+          "referenceInliers": 58,
+          "heading": 68
+        }
+      ],
+      "sequence": {
+        "startMs": 410400,
+        "endMs": 412400,
+        "stepMs": 100,
+        "pngSha256": [
+          "ccbfde08100436b95e849c390f84f6228c8c941881ba57c51c9c2c817f5972f8",
+          "bbf0ce64007d914a923b1b11c13a919ee6e846e207a4c4e838582047d9a9d62d",
+          "7c3c6a3bd202dbcb4ad9c52a1f4467c72a65f411dd9c956676e59bd1c8418ad5",
+          "47d90795cb0c87acd06f5c86ad9c991ea9804af0e10897024b2adc90000f66f0",
+          "e2c831d5fe6b20bc2f7d2307ff04481f2cb1d61c82bab635af09c70eb17030e6",
+          "c902fc811e909f65374e2199984d1d18082600b2104cd03c20c8a4e4b3975aff",
+          "2e878e1461f04830bc485b5381651a41f208ca371c4dd69f16fa43e217b85f46",
+          "4f006ce7286fce39adf22245796aa5ad021f585dcbb8a4ecd3008d9daa785f5e",
+          "52ce9da9460023b16796dab4fdc7dd8b9aee2a8f897da17b874141799f296d57",
+          "47ab21baefb28cb5924bd77013be14ddd7b93688422364b1999521010bee88e1",
+          "d5c0f5ebc810b18ba9af81a7100369371de8438188d1b10cda232ef90798251e",
+          "714e03190e18e94d4568a132bdd75a089fb2f79f042693da5596ab034d0bead5",
+          "86ddabc2a9cae99734607d904c0a92fb5256d571334817d358c7e440088c377c",
+          "8088ab4b6411d311269cf85af4f2127ed801270a8440113393db3716d8c48b42",
+          "d3d90cdcf3b458e9a12b1932b805b86fe85dffc861b03c72971dfc5f5972e223",
+          "8371fc65572758d25ba36fe36bfbb76509bed1ab821e29eb48df6dc66c9d4f01",
+          "06b525b0140052aae84eb89a10dfdc724ef9cbe4e37bda70aa8489b4f8a64db1",
+          "dc0688be2eb6d98dadc12c3d441e7b81586d729dd9adef27c861596a1a89c7e3",
+          "3906718d1d65edc6125491f21063b1b75ebd4b2763b69621bbc4950eba122082",
+          "49a1036777a1f89a02a3f04467655074f178d655f8e742ae8d529a77a50377cc",
+          "b5d8c311f71b895134443582221e8458d85e579c42fbc19014809ec132292e9a"
+        ],
+        "expectedRanges": [
+          {
+            "startMs": 410400,
+            "endMs": 412400,
+            "expected": "Teyvat/LayeredMap_3340302"
+          }
+        ],
+        "referencePoses": {
+          "410400": [
+            971.04,
+            404.07,
+            0.83336
+          ],
+          "410500": [
+            971.04,
+            404.06,
+            0.83332
+          ],
+          "410600": [
+            971.03,
+            403.13,
+            0.83337
+          ],
+          "410700": [
+            970.73,
+            402.1,
+            0.8335
+          ],
+          "410800": [
+            969.85,
+            401.26,
+            0.83386
+          ],
+          "410900": [
+            969.12,
+            400.61,
+            0.83366
+          ],
+          "411000": [
+            968.31,
+            399.82,
+            0.83317
+          ],
+          "411100": [
+            967.63,
+            399.01,
+            0.83383
+          ],
+          "411200": [
+            967.6,
+            397.93,
+            0.83311
+          ],
+          "411300": [
+            967.48,
+            396.93,
+            0.83349
+          ],
+          "411400": [
+            967.46,
+            396.9,
+            0.8336
+          ],
+          "411500": [
+            967.43,
+            396.86,
+            0.83369
+          ],
+          "411600": [
+            967.42,
+            396.86,
+            0.83357
+          ],
+          "411700": [
+            967.44,
+            396.85,
+            0.83363
+          ],
+          "411800": [
+            967.44,
+            396.88,
+            0.83366
+          ],
+          "411900": [
+            967.41,
+            396.85,
+            0.8337
+          ],
+          "412000": [
+            967.41,
+            396.85,
+            0.83378
+          ],
+          "412100": [
+            967.4,
+            396.82,
+            0.83346
+          ],
+          "412200": [
+            967.48,
+            396.84,
+            0.83375
+          ],
+          "412300": [
+            967.48,
+            396.87,
+            0.83339
+          ],
+          "412400": [
+            967.5,
+            396.81,
+            0.83375
+          ]
+        }
+      }
+    },
+    {
+      "id": "poisson",
+      "bvid": "BV1Cm4y1n7VS",
+      "part": 6,
+      "region": "白淞镇",
+      "title": "白淞镇 共8个(41-48)成就数48 神瞳14-18",
+      "cid": 1236421538,
+      "uploaderId": 431073645,
+      "uploader": "你的影月月",
+      "sha256": "b19b8f9b77bb9800d63fc0a07801cc02fa825926ee7da9bf6c38d52dbfe2a568",
+      "width": 1280,
+      "height": 720,
+      "split": "independent",
+      "frames": [
+        {
+          "ms": 310800,
+          "pngSha256": "1bb1c8027a0d3488e9f9dfad7e06dbce1879acbd6f9874c6e3531f89fd7dc003",
+          "expected": "Teyvat/LayeredMap_3330201",
+          "world": [
+            387.53,
+            572.06
+          ],
+          "referenceScale": 0.83332,
+          "positionScales": 4,
+          "referenceInliers": 248,
+          "heading": 74
+        },
+        {
+          "ms": 311300,
+          "pngSha256": "eaa1ab13f3b18076b0b7a069bc3fb2dd5b6b0b130e085c79ec3b7ef528248769",
+          "expected": "Teyvat/LayeredMap_3330201",
+          "world": [
+            387.58,
+            572.04
+          ],
+          "referenceScale": 0.83349,
+          "positionScales": 4,
+          "referenceInliers": 239,
+          "heading": 74
+        },
+        {
+          "ms": 311800,
+          "pngSha256": "3815f42408851e5bd670c0cf669b02c0edc646f0cdc4de9f892e84268181e517",
+          "expected": "Teyvat/LayeredMap_3330201",
+          "world": [
+            387.6,
+            572.05
+          ],
+          "referenceScale": 0.83349,
+          "positionScales": 4,
+          "referenceInliers": 246,
+          "heading": 74
+        },
+        {
+          "ms": 312300,
+          "pngSha256": "718fc49282e2e00cbe7a1e4b0f91cb9e7cecd6415dce4667894d91d383cc6220",
+          "expected": "Teyvat/LayeredMap_3330201",
+          "world": [
+            387.62,
+            572.04
+          ],
+          "referenceScale": 0.83319,
+          "positionScales": 4,
+          "referenceInliers": 247,
+          "heading": 74
+        },
+        {
+          "ms": 312800,
+          "pngSha256": "0da3984be40fdee44a4cb540abe9da47a8465e7c1b56ec492de25eb529557f26",
+          "expected": "Teyvat/LayeredMap_3330201",
+          "world": [
+            387.63,
+            572.02
+          ],
+          "referenceScale": 0.83297,
+          "positionScales": 4,
+          "referenceInliers": 244,
+          "heading": 74
+        }
+      ],
+      "sequence": {
+        "startMs": 310800,
+        "endMs": 312800,
+        "stepMs": 100,
+        "pngSha256": [
+          "1bb1c8027a0d3488e9f9dfad7e06dbce1879acbd6f9874c6e3531f89fd7dc003",
+          "0db3e5f7bd9c58b338380321e2fa37e69b1a6544ccb50909f1fb7c0578c27fbb",
+          "af1aea0e7b662690b8e9c6efb22ace7aac5f1c4a711484a6f665ce4f1ea96cef",
+          "3a9ef0f5d306d4ef32f9ee6cf2a177b4ea9f68031a5972ff0d9d9d5e976c1ed5",
+          "22940fe978955c2f2a5c1df061e7d90f4f70756d98f9263e442ef397ca4189e3",
+          "eaa1ab13f3b18076b0b7a069bc3fb2dd5b6b0b130e085c79ec3b7ef528248769",
+          "c04640585852bf9e23c86fc5498d5a2feb3b56f848039b6c8bb502e57d2f9f4e",
+          "073378163e7d622f76f064f628f19f48f29c801d239a8fdd5bf912421e426ba3",
+          "065be4bcee53a058bc24486ae903f3470311bf73d7776ce10d770d089b51aecd",
+          "1f49bebd079caa611aaa5d72d1dde4a340cf517b91262af5b03ee53a3fc1f76b",
+          "3815f42408851e5bd670c0cf669b02c0edc646f0cdc4de9f892e84268181e517",
+          "d3327e41e53feb75e2587c79e36d297494ec3b8680ff33ee3f7323ace1cf760c",
+          "65697db0f0105b51f8cdb88dcdf08aa6bf36c1826111fcc30de43aa8a2670d05",
+          "2e2f8d7cf52d7adb4150f2e3afc78be9384ae2b1e01a4719effea02e17d2cf4b",
+          "771b434fcc95629228feadbe45a92da8b394aaa001816fd26b4b5546e82706b4",
+          "718fc49282e2e00cbe7a1e4b0f91cb9e7cecd6415dce4667894d91d383cc6220",
+          "629dcb6fa7205354afd54a878fdc8c7f8422a206978f4b46592a463b31c7da23",
+          "db6a2ea9f1656eb854d4b5bba854e6865ebc39e1ade90aa4f6b3f88424cb9166",
+          "006eac8fba0e9b3f0993fc278f28b05705fa8c6fcf16eb318d677f44e37d4e8a",
+          "b1345ae5a6c709ba80b6029b77bf8fe8af037c7d6b2bcec6e9b6952f3ed7e4d7",
+          "0da3984be40fdee44a4cb540abe9da47a8465e7c1b56ec492de25eb529557f26"
+        ],
+        "expectedRanges": [
+          {
+            "startMs": 310800,
+            "endMs": 312800,
+            "expected": "Teyvat/LayeredMap_3330201"
+          }
+        ],
+        "referencePoses": {
+          "310800": [
+            387.53,
+            572.06,
+            0.83332
+          ],
+          "310900": [
+            387.56,
+            572.07,
+            0.83337
+          ],
+          "311000": [
+            387.57,
+            572.05,
+            0.83347
+          ],
+          "311100": [
+            387.57,
+            572.06,
+            0.83335
+          ],
+          "311200": [
+            387.57,
+            572.06,
+            0.83336
+          ],
+          "311300": [
+            387.58,
+            572.04,
+            0.83349
+          ],
+          "311400": [
+            387.57,
+            572.04,
+            0.83342
+          ],
+          "311500": [
+            387.59,
+            572.04,
+            0.83335
+          ],
+          "311600": [
+            387.6,
+            572.05,
+            0.83328
+          ],
+          "311700": [
+            387.59,
+            572.04,
+            0.83322
+          ],
+          "311800": [
+            387.6,
+            572.05,
+            0.83349
+          ],
+          "311900": [
+            387.6,
+            572.06,
+            0.83333
+          ],
+          "312000": [
+            387.61,
+            572.05,
+            0.83328
+          ],
+          "312100": [
+            387.61,
+            572.05,
+            0.83331
+          ],
+          "312200": [
+            387.61,
+            572.02,
+            0.83332
+          ],
+          "312300": [
+            387.62,
+            572.04,
+            0.83319
+          ],
+          "312400": [
+            387.62,
+            572.04,
+            0.83323
+          ],
+          "312500": [
+            387.63,
+            572.05,
+            0.83318
+          ],
+          "312600": [
+            387.64,
+            572.02,
+            0.83311
+          ],
+          "312700": [
+            387.62,
+            572.02,
+            0.83309
+          ],
+          "312800": [
+            387.63,
+            572.02,
+            0.83297
+          ]
+        }
+      }
+    },
+    {
+      "id": "station",
+      "bvid": "BV1BMgj6MEz4",
+      "part": 22,
+      "region": "列车总站",
+      "title": "列车总站 共1个(280)成就数279 神瞳104-106【如迷宫囚禁她的奴仆】【为她所颂轻柔之歌】",
+      "cid": 40908818292,
+      "uploaderId": 431073645,
+      "uploader": "你的影月月",
+      "sha256": "e391264861875fc6d1e76e0683abc6b51cedc284538fdeff2c3c17da6b059c51",
+      "width": 1280,
+      "height": 720,
+      "split": "independent",
+      "frames": [
+        {
+          "ms": 93700,
+          "pngSha256": "868a9b9bb518ff746c0c3f90edab0214ae3e7814460b4278b01cbbb8e1fcf445",
+          "expected": "Teyvat/LayeredMap_14_-1",
+          "world": [
+            219.31,
+            296.9
+          ],
+          "referenceScale": 0.83357,
+          "positionScales": 4,
+          "referenceInliers": 64,
+          "heading": 318
+        },
+        {
+          "ms": 94200,
+          "pngSha256": "7daf0b59f7e7b054dda87a26bf5a23249191ca945f40f3c6f3af982ca9e9a0d8",
+          "expected": "Teyvat/LayeredMap_14_-1",
+          "world": [
+            214.28,
+            292.02
+          ],
+          "referenceScale": 0.83268,
+          "positionScales": 4,
+          "referenceInliers": 63,
+          "heading": 311
+        },
+        {
+          "ms": 94700,
+          "pngSha256": "dfc003953066e3bfb46c99de6c45608fe5553f2f9543c59ae8d5aa195e700c7a",
+          "expected": "Teyvat/LayeredMap_14_-1",
+          "world": [
+            210.94,
+            285.47
+          ],
+          "referenceScale": 0.83307,
+          "positionScales": 4,
+          "referenceInliers": 73,
+          "heading": 336
+        },
+        {
+          "ms": 95200,
+          "pngSha256": "52e0484b36fbf0fc079dd3c5ea09812028aaeb239fde0b6c4b22da66c67d7ed8",
+          "expected": "Teyvat/LayeredMap_14_-1",
+          "world": [
+            206.53,
+            277.99
+          ],
+          "referenceScale": 0.83357,
+          "positionScales": 4,
+          "referenceInliers": 66,
+          "heading": 330
+        },
+        {
+          "ms": 95700,
+          "pngSha256": "5d945125095bbb4d7606c83d8d40c1be4ef63a91cdb7149887221a713ae90cce",
+          "expected": "Teyvat/LayeredMap_14_-1",
+          "world": [
+            200.78,
+            269.82
+          ],
+          "referenceScale": 0.83351,
+          "positionScales": 4,
+          "referenceInliers": 61,
+          "heading": 291
+        }
+      ],
+      "sequence": {
+        "startMs": 93700,
+        "endMs": 95700,
+        "stepMs": 100,
+        "pngSha256": [
+          "868a9b9bb518ff746c0c3f90edab0214ae3e7814460b4278b01cbbb8e1fcf445",
+          "d6841d545c2a007a1162210faff36fd93f05f51cb890ffd3ce218d5ef5ae5b82",
+          "ca6f10c6c17efbc745ed7d9e3f43a9b33856c3358e9ac7d62f57a161adb142b8",
+          "d958cba14b52a5f478d647eb9a1a452628de199dad3287c0e765f459087b3128",
+          "a78f3124ec26244be2cbe061d5a0c9756bed2a8874b907ec22eae738a85ef232",
+          "7daf0b59f7e7b054dda87a26bf5a23249191ca945f40f3c6f3af982ca9e9a0d8",
+          "afe4e9986a61f994a40bfd659e55dc3bc098b6c9d9a8f7606d3451a80536752c",
+          "84397fcd57b0e1a20812ffdaf65fca443b9e805bb42485fd960e8d9c2cd5d4e1",
+          "cca1a180e86880bfd62189a79c5ee9465e8ba54440c27778d6bd87b2d78c085d",
+          "077747d5337925f1e3d7732b8f92206181fe39d4f36fd0cad810248b6ed7bdfa",
+          "dfc003953066e3bfb46c99de6c45608fe5553f2f9543c59ae8d5aa195e700c7a",
+          "72c6cc78a26f1e80b71284e2f3faf038711a07796d80a6079410322397e8bb23",
+          "d284f8afd849cd75c7209606b4bb72b5af10d634f99167d0d5b41bdaaffb46ae",
+          "aa917fd845e1cd83dd38f5eb0b3c23a6e787c56e60778dedc0fc54bc1efe5bae",
+          "df60833a5a81a8a24b04546e23a4c44d2280be9a9dd4ffdfdd0455cda981a902",
+          "52e0484b36fbf0fc079dd3c5ea09812028aaeb239fde0b6c4b22da66c67d7ed8",
+          "853488015a4d8fb40b57baeaa94ba15c9e356722120eaeec730d197bd72b76b3",
+          "caac1e062865c9c1ab974105dd8592369f094b0212641e2a999d280d23c7e53f",
+          "8790fee607aee95bf9190e274465a71edf6e1a1b1042b835f8e4ae2d80213336",
+          "7148c96cdba22e5cf2ada7628522b099b76acc0ee3c0152b2b012fab19114490",
+          "5d945125095bbb4d7606c83d8d40c1be4ef63a91cdb7149887221a713ae90cce"
+        ],
+        "expectedRanges": [
+          {
+            "startMs": 93700,
+            "endMs": 95700,
+            "expected": "Teyvat/LayeredMap_14_-1"
+          }
+        ],
+        "referencePoses": {
+          "93700": [
+            219.31,
+            296.9,
+            0.83357
+          ],
+          "93800": [
+            218.08,
+            295.49,
+            0.83186
+          ],
+          "93900": [
+            217.11,
+            294.69,
+            0.83369
+          ],
+          "94000": [
+            215.77,
+            293.43,
+            0.83269
+          ],
+          "94100": [
+            215.04,
+            292.63,
+            0.83182
+          ],
+          "94200": [
+            214.28,
+            292.02,
+            0.83268
+          ],
+          "94300": [
+            212.92,
+            290.51,
+            0.83192
+          ],
+          "94400": [
+            212.61,
+            289.28,
+            0.8318
+          ],
+          "94500": [
+            212.24,
+            288.4,
+            0.83287
+          ],
+          "94600": [
+            211.43,
+            286.64,
+            0.8335
+          ],
+          "94700": [
+            210.94,
+            285.47,
+            0.83307
+          ],
+          "94800": [
+            210.07,
+            283.69,
+            0.83319
+          ],
+          "94900": [
+            209.41,
+            282.84,
+            0.83409
+          ],
+          "95000": [
+            208.45,
+            281.07,
+            0.83295
+          ],
+          "95100": [
+            207.69,
+            280.17,
+            0.83424
+          ],
+          "95200": [
+            206.53,
+            277.99,
+            0.83357
+          ],
+          "95300": [
+            205.61,
+            276.09,
+            0.83273
+          ],
+          "95400": [
+            204.32,
+            273.74,
+            0.83296
+          ],
+          "95500": [
+            203.32,
+            271.45,
+            0.83344
+          ],
+          "95600": [
+            201.88,
+            270.22,
+            0.83264
+          ],
+          "95700": [
+            200.78,
+            269.82,
+            0.83351
+          ]
+        }
+      }
+    },
+    {
+      "id": "chenyu",
+      "bvid": "BV1Kx4y117df",
+      "part": 12,
+      "region": "沉珑渊",
+      "title": "沉珑渊 共6个(146-151)成就数148",
+      "cid": 27800440604,
+      "uploaderId": 431073645,
+      "uploader": "你的影月月",
+      "sha256": "246646c7457f1ad78aedce12cc3e30b5407dae85110c1de0db7f5d13345ddf4e",
+      "width": 1280,
+      "height": 720,
+      "split": "independent",
+      "frames": [
+        {
+          "ms": 48500,
+          "pngSha256": "305b5c2286cc29ada0daa124b775bad49a64c514cc43ce68e7e2fcdc8583129f",
+          "expected": "Teyvat/LayeredMap_3410301",
+          "world": [
+            649.15,
+            583.14
+          ],
+          "referenceScale": 0.83372,
+          "positionScales": 4,
+          "referenceInliers": 155,
+          "heading": 178
+        },
+        {
+          "ms": 49000,
+          "pngSha256": "4aa0cdf694127bd838f64f9516177302af20dc5771aa1373bc616c7dd765576d",
+          "expected": "Teyvat/LayeredMap_3410301",
+          "world": [
+            649.14,
+            584.06
+          ],
+          "referenceScale": 0.83307,
+          "positionScales": 4,
+          "referenceInliers": 152,
+          "heading": 187
+        },
+        {
+          "ms": 49500,
+          "pngSha256": "498d8878b6c4532a7445bc53bbbc36aa82a00f655d5aff1e56d863122672d7a9",
+          "expected": "Teyvat/LayeredMap_3410301",
+          "world": [
+            648.69,
+            587.86
+          ],
+          "referenceScale": 0.83379,
+          "positionScales": 4,
+          "referenceInliers": 148,
+          "heading": 184
+        },
+        {
+          "ms": 50000,
+          "pngSha256": "4b3c887f6020e9c7bcc3f8f904dd583e2f2f2c451e6cbeeedf65d0f6352d6054",
+          "expected": "Teyvat/LayeredMap_3410301",
+          "world": [
+            648.54,
+            592.35
+          ],
+          "referenceScale": 0.83266,
+          "positionScales": 4,
+          "referenceInliers": 141,
+          "heading": 181
+        },
+        {
+          "ms": 50500,
+          "pngSha256": "0ad2b12a659fa9f543216201b92660cd5be2bf83558baf6fd8ae09bb6622110f",
+          "expected": "Teyvat/LayeredMap_3410301",
+          "world": [
+            646.2,
+            595.78
+          ],
+          "referenceScale": 0.83318,
+          "positionScales": 4,
+          "referenceInliers": 135,
+          "heading": 187
+        }
+      ],
+      "sequence": {
+        "startMs": 48500,
+        "endMs": 50500,
+        "stepMs": 100,
+        "pngSha256": [
+          "305b5c2286cc29ada0daa124b775bad49a64c514cc43ce68e7e2fcdc8583129f",
+          "ce82af1e83f9f84e8540cacbba25eee6e0c71a9d7fe6eb3cf1a79555a530faca",
+          "33789577080f9a8479c5c98c1bb589364d747a996de02ae4f34a8162c792e336",
+          "3643948e51c08c84c4724715a8f443b22e5e7435f1604b816ba97744c7cc25cf",
+          "5f3d670a5fc3cb7f8da587dacb86a1660c0ee13977462124d087aef26b5f985f",
+          "4aa0cdf694127bd838f64f9516177302af20dc5771aa1373bc616c7dd765576d",
+          "74cd584aedff3a9cbe8fe186a01244e4fef15167bf373fafac911c45ccc62ffb",
+          "4d447263b66ddd04017cc87e0afb5ca54b5be7d6a1d9a5c75a4b2c28979ff2f6",
+          "aa9349821297e3b51bbf43edbd8cbbeb5976089c79eb058c2655eef1ead8c214",
+          "5272656c8c9785f0595a07a3478f74e1f757e5778ac26cbfe410f597755cd61a",
+          "498d8878b6c4532a7445bc53bbbc36aa82a00f655d5aff1e56d863122672d7a9",
+          "5b8903798a95195b80fb64ba50258e9fd2b95e62ecc15c8f1dbd4373183b08f1",
+          "c90698b0e8de862c35e7cb478fb215768782d890fceb321478588b48fa5e8b92",
+          "0d0cdc5423b0b96c0a3475eeb4a3e225d3c39a511ed9538ea92e22f35995991e",
+          "3642d6bb2b535e5124b1fe4e76384dd002ae1a14f382b31ef3fa454bc7c2258e",
+          "4b3c887f6020e9c7bcc3f8f904dd583e2f2f2c451e6cbeeedf65d0f6352d6054",
+          "8c822a96e7c03833a6d5f220aa620de1f1bb41c5119620e70c02a6566e7e8459",
+          "e131024a362277ab4ec4e9a90dd3c475f176b8d0189fa59e4c879600ebf4122d",
+          "da9dbe13fe7e30ac8f4494d9c756d517ef461b0c9df1828db6ac01d5fbb7fd60",
+          "cbe2d5ac0084641414aa2dd640b3314b45111d112672b2906e53092b31e5ba52",
+          "0ad2b12a659fa9f543216201b92660cd5be2bf83558baf6fd8ae09bb6622110f"
+        ],
+        "expectedRanges": [
+          {
+            "startMs": 48500,
+            "endMs": 50500,
+            "expected": "Teyvat/LayeredMap_3410301"
+          }
+        ],
+        "referencePoses": {
+          "48500": [
+            649.15,
+            583.14,
+            0.83372
+          ],
+          "48600": [
+            649.13,
+            583.14,
+            0.83355
+          ],
+          "48700": [
+            649.14,
+            583.11,
+            0.83339
+          ],
+          "48800": [
+            649.14,
+            583.12,
+            0.83349
+          ],
+          "48900": [
+            649.15,
+            584.11,
+            0.83356
+          ],
+          "49000": [
+            649.14,
+            584.06,
+            0.83307
+          ],
+          "49100": [
+            649.1,
+            585.05,
+            0.83288
+          ],
+          "49200": [
+            648.98,
+            585.99,
+            0.83283
+          ],
+          "49300": [
+            648.83,
+            586.87,
+            0.8333
+          ],
+          "49400": [
+            648.78,
+            587.71,
+            0.83303
+          ],
+          "49500": [
+            648.69,
+            587.86,
+            0.83379
+          ],
+          "49600": [
+            648.67,
+            588.72,
+            0.83306
+          ],
+          "49700": [
+            648.61,
+            589.51,
+            0.83379
+          ],
+          "49800": [
+            648.57,
+            590.38,
+            0.83338
+          ],
+          "49900": [
+            648.58,
+            591.27,
+            0.83332
+          ],
+          "50000": [
+            648.54,
+            592.35,
+            0.83266
+          ],
+          "50100": [
+            648.29,
+            593.31,
+            0.83293
+          ],
+          "50200": [
+            647.53,
+            594.02,
+            0.83312
+          ],
+          "50300": [
+            646.8,
+            594.83,
+            0.83291
+          ],
+          "50400": [
+            646.79,
+            594.85,
+            0.83304
+          ],
+          "50500": [
+            646.2,
+            595.78,
+            0.83318
+          ]
+        }
+      }
+    },
+    {
+      "id": "sumeru",
+      "bvid": "BV1P24y1A7J4",
+      "part": 2,
+      "region": "须弥",
+      "width": 1280,
+      "height": 720,
+      "sha256": "02f997bebaca1a723a86304571130caf538cca6a5d67fb45127ba08c13233f49",
+      "author": "你的影月月",
+      "uploaderId": 431073645,
+      "title": "铁穆山(1) 共6个(1-6)成就数6 神瞳1-2",
+      "cid": 1175449324,
+      "split": "independent",
+      "frames": [
+        {
+          "ms": 124600,
+          "pngSha256": "d2d847a5fad39f685ecd824d63ab40172aee97f52e0a79e62b564f6aad1c007e",
+          "expected": "Teyvat",
+          "world": [
+            20633.95,
+            25155.44
+          ],
+          "referenceScale": 1.66514,
+          "positionScales": 3,
+          "referenceInliers": 10,
+          "heading": 2
+        },
+        {
+          "ms": 125100,
+          "pngSha256": "37c52b1e6ff2ea6aa2d4948cc505a8b7df1027cc09360ccadeb611919f6334d6",
+          "expected": "Teyvat",
+          "world": [
+            20634.05,
+            25151.2
+          ],
+          "referenceScale": 1.66713,
+          "positionScales": 3,
+          "referenceInliers": 11,
+          "heading": 2
+        },
+        {
+          "ms": 125600,
+          "pngSha256": "20d0b3338e57f09d6717ba4afb69edab4c166978e0c51ce283e4b79b51e04f12",
+          "expected": "Teyvat",
+          "world": [
+            20634.79,
+            25142.78
+          ],
+          "referenceScale": 1.66597,
+          "positionScales": 3,
+          "referenceInliers": 16,
+          "heading": 4
+        },
+        {
+          "ms": 126100,
+          "pngSha256": "1ff710c9123ddc53a85f2d5ee5ee8d2e420f5876b82929816f57d4be15987f65",
+          "expected": "Teyvat",
+          "world": [
+            20635.42,
+            25136.23
+          ],
+          "referenceScale": 1.66889,
+          "positionScales": 3,
+          "referenceInliers": 11,
+          "heading": 2
+        },
+        {
+          "ms": 126600,
+          "pngSha256": "f62eac2276a0df66d9d87881b839d7e8858ccf1e4584d39d5402d4e10b9a79ad",
+          "expected": "Teyvat",
+          "world": [
+            20637.65,
+            25130.71
+          ],
+          "referenceScale": 1.66554,
+          "positionScales": 3,
+          "referenceInliers": 12,
+          "heading": 6
+        }
+      ],
+      "sequence": {
+        "startMs": 124600,
+        "endMs": 126600,
+        "stepMs": 100,
+        "pngSha256": [
+          "d2d847a5fad39f685ecd824d63ab40172aee97f52e0a79e62b564f6aad1c007e",
+          "4078ae10c270b515d9aeca87641dbe26000e0ed7519a56070c6372ffbecaea46",
+          "0f1d90063d11536f8ea4e37a34dd15791dc296bb658c876ed406ae49e8933bcc",
+          "655b5336623168ff9f36c3059717904cb7be99d34200d9b62abfe673b3c67ccf",
+          "311a5d9e726e125180388facb3f12242f9f9b0a0c4e6474ed794efd6bada5f27",
+          "37c52b1e6ff2ea6aa2d4948cc505a8b7df1027cc09360ccadeb611919f6334d6",
+          "ed7562bc5cd49db3dd686741cdfd33e5c9abf6ecac73d14aabc4499d4118feb5",
+          "4b58ff81efdc9fa3de819ca5eb98370f408323ed26d5462867908b097f8c478a",
+          "9adf27ff86974e338b38bfb45cc34b9ba81d224682dc6d0a0bcadee4a636cd8d",
+          "e65f323225f321c16f38bd86d6723c70ad57e51be26207a38bd0a6071fa24961",
+          "20d0b3338e57f09d6717ba4afb69edab4c166978e0c51ce283e4b79b51e04f12",
+          "0397256027818aa66c3e4dcc23a550201676d3808b5dac6f0c6e4cc8c04f6527",
+          "94645b3ab69c7804adf2d734e2e7e0ec295662d9b3fc4a77e3be775910532e47",
+          "52be23ecc8f6fd4c7ee3e45124a615a904bbf5084c5f22c3ca5f7a168f10d341",
+          "1eb0817aeca37a18da113c571a9c2473f4f71c016ecde244baa26089dd80f2c6",
+          "1ff710c9123ddc53a85f2d5ee5ee8d2e420f5876b82929816f57d4be15987f65",
+          "2deb3686800cf9190e2e78c4ce4ffcef1b6589d4b3a5dd5e38e4f1a1cc45b19d",
+          "a111d8fb98316ce3cf2b9d300f54863f9707054f0073a17d76daddf0f5530371",
+          "63307443eb8a95e803ab24caf5fa29def87fcbabdd4c8564461f61affc5ae542",
+          "d296c4e60fde8fa329d08b99cddc80b4f8e5754ec9b97f90f960c8096e79d17b",
+          "f62eac2276a0df66d9d87881b839d7e8858ccf1e4584d39d5402d4e10b9a79ad"
+        ],
+        "expectedRanges": [
+          {
+            "startMs": 124600,
+            "endMs": 126600,
+            "expected": "Teyvat"
+          }
+        ],
+        "referencePoses": {
+          "124600": [
+            20633.95,
+            25155.44,
+            1.66514
+          ],
+          "124700": [
+            20633.88,
+            25155.33,
+            1.6655
+          ],
+          "124800": [
+            20634.08,
+            25153.46,
+            1.66505
+          ],
+          "124900": [
+            20634.17,
+            25151.43,
+            1.66516
+          ],
+          "125000": [
+            20634.09,
+            25151.2,
+            1.6659
+          ],
+          "125100": [
+            20634.05,
+            25151.2,
+            1.66713
+          ],
+          "125200": [
+            20634.33,
+            25148.9,
+            1.6663
+          ],
+          "125300": [
+            20634.58,
+            25146.91,
+            1.66395
+          ],
+          "125400": [
+            20634.52,
+            25146.97,
+            1.66409
+          ],
+          "125500": [
+            20634.69,
+            25144.93,
+            1.66453
+          ],
+          "125600": [
+            20634.79,
+            25142.78,
+            1.66597
+          ],
+          "125700": [
+            20634.89,
+            25142.65,
+            1.66601
+          ],
+          "125800": [
+            20634.8,
+            25140.19,
+            1.66612
+          ],
+          "125900": [
+            20634.85,
+            25138.33,
+            1.66462
+          ],
+          "126000": [
+            20634.96,
+            25138.42,
+            1.66728
+          ],
+          "126100": [
+            20635.42,
+            25136.23,
+            1.66889
+          ],
+          "126200": [
+            20635.75,
+            25133.89,
+            1.66461
+          ],
+          "126300": [
+            20636.02,
+            25133.87,
+            1.6642
+          ],
+          "126400": [
+            20637.55,
+            25132.71,
+            1.66304
+          ],
+          "126500": [
+            20637.77,
+            25130.71,
+            1.66512
+          ],
+          "126600": [
+            20637.65,
+            25130.71,
+            1.66554
+          ]
+        }
+      }
+    },
+    {
+      "id": "sea7",
+      "bvid": "BV1qH4y1A74y",
+      "part": 7,
+      "region": "旧日之海",
+      "width": 1280,
+      "height": 720,
+      "sha256": "27ef32a5c69c3798d9cb1816fd53c5a8933bebe235cb595dbbdd4ce01a8870f6",
+      "author": "你的影月月",
+      "uploaderId": 431073645,
+      "title": "雅努斯之门(1) 共10个(61-70)成就数70 神瞳22-23",
+      "cid": 28643295724,
+      "split": "independent",
+      "frames": [
+        {
+          "ms": 211200,
+          "pngSha256": "b177844a6a3e431312d240493d3ff1559af4cc7ee6f4ff03ca7c553b5434c51b",
+          "expected": ""
+        },
+        {
+          "ms": 211700,
+          "pngSha256": "86823aedf3813d683f2d37f94586b93861cc7c4fe70d88fdc7b5ca510c20b808",
+          "expected": ""
+        },
+        {
+          "ms": 212200,
+          "pngSha256": "b96ce6cd36a5f1b31a43c9bb4d09f4e58ffa55fb2712e535a2ef88505d454ef3",
+          "expected": ""
+        },
+        {
+          "ms": 212700,
+          "pngSha256": "76b5f57db4509025031217059f34c8d3519e7ad41b65815c94b0b08b058ab62d",
+          "expected": ""
+        },
+        {
+          "ms": 213200,
+          "pngSha256": "a4df10c1a58cfdb93094e52d02257fd50f0cd69e3b9b508f37d902b13e300261",
+          "expected": ""
+        }
+      ],
+      "sequence": {
+        "startMs": 211200,
+        "endMs": 213200,
+        "stepMs": 100,
+        "pngSha256": [
+          "b177844a6a3e431312d240493d3ff1559af4cc7ee6f4ff03ca7c553b5434c51b",
+          "2a300d2ef06d20f69a055cd52b334a1418cd2963883fa66a5676a1982d8b1a36",
+          "9be48782f32ab1e67f496aac8ba8377410b800d5da47cc42390716fa0d27d9ae",
+          "09b961969fbe5c2727893dea0ceab581caa869960a98143833e564576a3ea6a8",
+          "4c4bc2275bb90e93240186b2f92b4005ed0b015a9cfa7ec76f40bda0b76c40e4",
+          "86823aedf3813d683f2d37f94586b93861cc7c4fe70d88fdc7b5ca510c20b808",
+          "1396713ff763ab5172ed747ccdc68a227a57d09b8679c4cf62718e1d7f181f52",
+          "06c4aba6168258e9f00b45d29a1a33930e6a490a8baef27ab5a844d8b189bc6c",
+          "f51bd6269018c039ccea04a4451486fd4db00630583ffac0a3cd382b7327172a",
+          "72fdfba73160628971e24e368440891eae25c5b5a90ffcd2d24698d90dc7b72b",
+          "b96ce6cd36a5f1b31a43c9bb4d09f4e58ffa55fb2712e535a2ef88505d454ef3",
+          "d6fa800aeb7506384a01731cdf269337430b7efe047b4389cb22e883f6bb7549",
+          "65013d6f38e5f6829be8daf081c4ea8aeee44e730d0d0cf8c5a41e4be06fa1e1",
+          "9958f2245fbf9e8483ca8516886d4b6d2f9402d73151efc6f223f66997c726b9",
+          "4ee3cb3aed799be7ac9825f29beec008600d1ba41fbcee2cb262a13ae85a5e40",
+          "76b5f57db4509025031217059f34c8d3519e7ad41b65815c94b0b08b058ab62d",
+          "b56c74d0be09d5e0f758fe309fa0da02ecae011ba6db26e370cfb3e531ac50e1",
+          "1d4edddefcfd7d2abcaa7bb59957ba830b89c95cf5eb9668d3ffe97dd2031105",
+          "493bc2164c93679e4411bc1a404e99fd4b5602a153507e7534041bd189ef7ec0",
+          "eea61698615b4d1454311cb52e5b740d367b6b0c134bbce52e307107dd119e5a",
+          "a4df10c1a58cfdb93094e52d02257fd50f0cd69e3b9b508f37d902b13e300261"
+        ],
+        "expectedRanges": [
+          {
+            "startMs": 211200,
+            "endMs": 213200,
+            "expected": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "hold-palace",
+      "bvid": "BV16Z421n7F4",
+      "part": 4,
+      "region": "切萨勒姆宫（独立分集）",
+      "width": 1280,
+      "height": 720,
+      "author": "你的影月月",
+      "uploaderId": 431073645,
+      "cid": 29139601304,
+      "title": "切萨勒姆宫 共6个(226-231)",
+      "sha256": "7283e81c8e98efc00f3966aa6b0afa38c006d054b5f02b852ed6b0a86515ade7",
+      "split": "independent",
+      "frames": [
+        {
+          "ms": 98100,
+          "pngSha256": "d0f8356c06c99fb71a459c3fcc9965b86f1fa58bcbd5e8931a0e8d0cd3e5901c",
+          "expected": "SeaOfBygoneEras",
+          "world": [
+            1500.22,
+            1609.84
+          ],
+          "referenceScale": 0.83372,
+          "positionScales": 4,
+          "referenceInliers": 142,
+          "heading": 314
+        },
+        {
+          "ms": 98600,
+          "pngSha256": "759e06a09bdce0dfb697ca29d426ec3a54dd58e208374d783723c6447449e6f9",
+          "expected": "SeaOfBygoneEras",
+          "world": [
+            1500.16,
+            1609.79
+          ],
+          "referenceScale": 0.83351,
+          "positionScales": 4,
+          "referenceInliers": 134,
+          "heading": 227
+        },
+        {
+          "ms": 99100,
+          "pngSha256": "a69e45536109c01058abae7baeafab654008b39da826eeeb6f9e1fad178da865",
+          "expected": "SeaOfBygoneEras",
+          "world": [
+            1500.06,
+            1609.93
+          ],
+          "referenceScale": 0.83331,
+          "positionScales": 4,
+          "referenceInliers": 134,
+          "heading": 226
+        },
+        {
+          "ms": 99600,
+          "pngSha256": "ef0f417e0d97295c4e83e19c521609696c61482e90f6555d66894be16be67426",
+          "expected": "SeaOfBygoneEras",
+          "world": [
+            1499.88,
+            1610.05
+          ],
+          "referenceScale": 0.83327,
+          "positionScales": 4,
+          "referenceInliers": 130,
+          "heading": 228
+        },
+        {
+          "ms": 100100,
+          "pngSha256": "dd2840311dac510f3fe27a63ab836eaafcbc85e18c03da9fcffa4f818062d9eb",
+          "expected": "SeaOfBygoneEras",
+          "world": [
+            1499.27,
+            1610.78
+          ],
+          "referenceScale": 0.83322,
+          "positionScales": 4,
+          "referenceInliers": 128,
+          "heading": 220
+        }
+      ],
+      "sequence": {
+        "startMs": 98100,
+        "endMs": 100100,
+        "stepMs": 100,
+        "pngSha256": [
+          "d0f8356c06c99fb71a459c3fcc9965b86f1fa58bcbd5e8931a0e8d0cd3e5901c",
+          "4eb756273656b374939756fd9a43e6c3b7d9566d8b6f11401f11ad66959efe06",
+          "381ed57de8b40295cf225c49d4372c800cc166d1b2eec806f5c06e837f673903",
+          "36eee37eb5d6a8b64e2c3ed98b6e61c262c4595670476dc6f8ad9c9549ce54c3",
+          "29fbccbc67c644cde292526f4722d2f6cfd56829e5820e1148e2586d255dfd91",
+          "759e06a09bdce0dfb697ca29d426ec3a54dd58e208374d783723c6447449e6f9",
+          "6f099005562233561a4e03eefbd5dd676e150fd8307e195f141199e71ebbfb08",
+          "ca1d1a734c8c13f05ae96525c51775998a1435a36e91f234a0ded3311a5d9564",
+          "c36a6db8cd690ea279599a200742cc2f6bc35dbe5a7d5f9be15c3af123ff7a7b",
+          "66f926058b0fdd754e19291979524d86ef349c4d7db7fe7bbf13daa204c041dc",
+          "a69e45536109c01058abae7baeafab654008b39da826eeeb6f9e1fad178da865",
+          "a37ba462c4e0828c63ddf5690a29a2863c7af3912afa0b5f49016aea433a5d9b",
+          "d400077de6199ce163520bf5e0a4dea6fef1661617078918e4b2bd9ad6149f48",
+          "b43df0fa7df446404f4d426c10d26ce712be8b4126eb085b84ae7d9d572de343",
+          "72c198701bde05b8bcddfde00e88553998b7c710488827434351e8a98dd3619c",
+          "ef0f417e0d97295c4e83e19c521609696c61482e90f6555d66894be16be67426",
+          "b7dcd70b7bd9025144a25c1e7db80a3b12f88ad96c7199cdf32bceadd1c70da1",
+          "a29e501b91fed8465e1fb2c1a3de1728232d6d520aa1e006e9f0b568039e5a6f",
+          "78ac2221dc1d38bd481e14fa1109d535fcb07b435c0ded029ab51ae29152e905",
+          "b2298636e963799f68c7c92bdff28584d7bc8d39df8ce069cef07622560a2756",
+          "dd2840311dac510f3fe27a63ab836eaafcbc85e18c03da9fcffa4f818062d9eb"
+        ],
+        "expectedRanges": [
+          {
+            "startMs": 98100,
+            "endMs": 100100,
+            "expected": "SeaOfBygoneEras"
+          }
+        ],
+        "referencePoses": {
+          "98100": [
+            1500.22,
+            1609.84,
+            0.83372
+          ],
+          "98200": [
+            1500.2,
+            1609.83,
+            0.83366
+          ],
+          "98300": [
+            1500.18,
+            1609.83,
+            0.83358
+          ],
+          "98400": [
+            1500.18,
+            1609.84,
+            0.83352
+          ],
+          "98500": [
+            1500.18,
+            1609.82,
+            0.83359
+          ],
+          "98600": [
+            1500.16,
+            1609.79,
+            0.83351
+          ],
+          "98700": [
+            1500.15,
+            1609.79,
+            0.83351
+          ],
+          "98800": [
+            1500.16,
+            1609.8,
+            0.83342
+          ],
+          "98900": [
+            1500.13,
+            1609.81,
+            0.83338
+          ],
+          "99000": [
+            1500.06,
+            1609.91,
+            0.83335
+          ],
+          "99100": [
+            1500.06,
+            1609.93,
+            0.83331
+          ],
+          "99200": [
+            1500.01,
+            1609.97,
+            0.8332
+          ],
+          "99300": [
+            1499.99,
+            1609.97,
+            0.83324
+          ],
+          "99400": [
+            1499.96,
+            1610.02,
+            0.83354
+          ],
+          "99500": [
+            1499.92,
+            1610.01,
+            0.8333
+          ],
+          "99600": [
+            1499.88,
+            1610.05,
+            0.83327
+          ],
+          "99700": [
+            1499.87,
+            1610.07,
+            0.83342
+          ],
+          "99800": [
+            1499.83,
+            1610.13,
+            0.83334
+          ],
+          "99900": [
+            1499.82,
+            1610.11,
+            0.83322
+          ],
+          "100000": [
+            1499.26,
+            1610.76,
+            0.83312
+          ],
+          "100100": [
+            1499.27,
+            1610.78,
+            0.83322
+          ]
+        }
+      }
+    }
+  ]
+}

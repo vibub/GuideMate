@@ -74,7 +74,8 @@ public sealed partial class MainWindow
         if (activeMap != null && lane.WorkerHasCurrentMap
             && (retryUntil == null || timestamp <= retryUntil && lane.Tracker.HasFreshReference(timestamp)))
         {
-            tracking = TrackMapFrame(lane, image, maps.GetLocator(activeMap), automatic, cropped, gameHud, timestamp, allowGlobalSearch: false);
+            using var currentMap = maps.AcquireLocator(activeMap);
+            tracking = TrackMapFrame(lane, image, currentMap.Value, automatic, cropped, gameHud, timestamp, allowGlobalSearch: false);
             if (tracking.Observation is { } found)
             {
                 var tracked = found.Location with { MapId = activeMap };
@@ -125,7 +126,14 @@ public sealed partial class MainWindow
         // 本帧未搜索底图，不推迟下一次搜索；已有候选和原位切层仍在当前选区复核。
         if (automatic && cropped && lane.FixedPlayerCenter && recheck == null && lane.PendingMapLocation == null
             && (Math.Min(image.Width, image.Height) < 112 || tracking?.Observation != null))
+        {
+            // 极小的旧框已决定丢弃。刚复核过旧框时，下一张整窗图不必再等满
+            // 300 毫秒。只在已确认过的游戏选区失锁时提前，不用旧位置参与确认。
+            if (lane.LiveCapture && recent != null && Math.Min(image.Width, image.Height) < 112
+                && sinceSearch is >= 0 and < MapSearchIntervalMs - GameMapIntervalMs && frameAgeMs() <= freshness)
+                lane.LastMapSearch = timestamp - (MapSearchIntervalMs - GameMapIntervalMs);
             return new(null, image.Size(), 0, true, false, "map_recheck_region", diagnostics);
+        }
         var widen = tracking?.WidenSearch == true;
         bool Expired() => System.Threading.Volatile.Read(ref lane.Revision) != revision
             || frameAgeMs() >= (lane.LiveCapture ? MapConfirmationCropTimeoutMs : 1200);
@@ -193,7 +201,14 @@ public sealed partial class MainWindow
             var retryTerrain = !quickVerification && !search.Ambiguous
                 && (checkTransition || layerTransition ? age <= freshness : age < MapLocalRetryWindowMs)
                 && (search.FailureStage is "terrain" or "candidates" || recent != null && cropped);
-            lane.WorkerCanRetryTerrain = retryConflict || retryTerrain;
+            // 已锁定的游戏选区刚找到跨层或远距离落点，下一张可能被传送特效遮住。
+            // 地形复核失败会丢弃待确认点，只借用一次切换重试机会，让后续两张新图重新定位。
+            var retryLanding = quickVerification && automatic && cropped && lane.LiveCapture && lane.FixedPlayerCenter
+                && !lane.WorkerRetriedSwitch && hint != null && lane.WorkerLocation != null
+                && !MapTrackConfirmation.AreCompatible(lane.WorkerLocation, hint.Location)
+                && !search.Ambiguous && search.FailureStage == "terrain" && age <= freshness;
+            lane.WorkerRetriedSwitch |= retryLanding;
+            lane.WorkerCanRetryTerrain = retryConflict || retryTerrain || retryLanding;
             // 旧选区仍找不到箭头时，这次未查底图，下一张完整画面可沿用原搜索时刻。
             // 攻略在短暂遮挡后先重试，游戏在地形失锁后可直接重新测圆。
             if (automatic && cropped && search.FailureStage == "arrow"
@@ -240,7 +255,8 @@ public sealed partial class MainWindow
         }
 
         lane.PendingMapLocation = null;
-        var confirmed = lane.Tracker.AcceptAbsolute(image, maps.GetLocator(search.MapId!), absolute with { Location = identified }, timestamp);
+        using var confirmedMap = maps.AcquireLocator(search.MapId!);
+        var confirmed = lane.Tracker.AcceptAbsolute(image, confirmedMap.Value, absolute with { Location = identified }, timestamp);
         lane.WorkerLocation = identified;
         lane.WorkerLocationTime = timestamp;
         lane.WorkerHasCurrentMap = true;

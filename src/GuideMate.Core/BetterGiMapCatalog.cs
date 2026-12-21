@@ -159,11 +159,20 @@ public static partial class BuiltInMapAssets
                 || SceneImages.Any(scene => !scene.Optional && !ids.Contains(scene.Id))) return null;
             var files = GetMapFiles(maps);
             if (files.Length != manifest.Hashes.Count) return null;
-            foreach (var name in files)
+            // 分层缓存包含上千个小文件。并发只读校验，任何一项失败仍回退到完整的旧缓存。
+            var invalid = 0;
+            await Parallel.ForEachAsync(files, new ParallelOptions
+            {
+                CancellationToken = cancellationToken,
+                MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 4)
+            }, async (name, token) =>
+            {
+                if (Volatile.Read(ref invalid) != 0) return;
                 if (!manifest.Hashes.TryGetValue(name, out var hash)
-                    || !await MatchesAsync(ResolveCacheFile(directory, name), hash, cancellationToken).ConfigureAwait(false))
-                    return null;
-            return maps;
+                    || !await MatchesAsync(ResolveCacheFile(directory, name), hash, token).ConfigureAwait(false))
+                    Interlocked.Exchange(ref invalid, 1);
+            }).ConfigureAwait(false);
+            return invalid == 0 ? maps : null;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or ArgumentException)
         {
