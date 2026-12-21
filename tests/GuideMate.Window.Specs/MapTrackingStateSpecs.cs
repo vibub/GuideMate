@@ -1,9 +1,11 @@
 using System.IO;
 using System.Reflection;
+using System.Windows;
 using GuideMate.App;
 using GuideMate.Core;
 using GuideMate.Vision;
 using Cv = OpenCvSharp;
+using Controls = System.Windows.Controls;
 
 internal static class MapTrackingStateSpecs
 {
@@ -853,6 +855,7 @@ internal static class MapTrackingStateSpecs
                     "常规未命中仍在900毫秒后回退");
             }
             finally { Directory.Delete(sceneDirectory, recursive: true); }
+            CheckStatusPanels(Check);
             Console.WriteLine($"PASS {checks} synthetic map state checks; no desktop windows, live game or user profile used");
         }
         finally
@@ -861,6 +864,44 @@ internal static class MapTrackingStateSpecs
             Get<IDisposable>(game, "Tracker").Dispose();
             Get<IDisposable>(guide, "Evidence").Dispose();
             Get<IDisposable>(game, "Evidence").Dispose();
+        }
+    }
+
+    private static void CheckStatusPanels(Action<bool, string> check)
+    {
+        // 加载正式控件资源，但不显示窗口、注册热键或初始化浏览器。
+        var app = new App();
+        app.InitializeComponent();
+        var startup = typeof(App).GetMethod("OnStartup", BindingFlags.Instance | BindingFlags.NonPublic,
+            null, [typeof(object), typeof(StartupEventArgs)], null)!;
+        app.Startup -= (StartupEventHandler)Delegate.CreateDelegate(typeof(StartupEventHandler), app, startup);
+        app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        var profile = Directory.CreateTempSubdirectory("GuideMate-map-status-");
+        MainWindow? window = null;
+        try
+        {
+            window = new MainWindow(profile.FullName, isolated: true);
+            var tabs = Program.Field<Controls.TabControl>(window, "_sidebar");
+            var follow = (Controls.StackPanel)((Controls.ScrollViewer)((Controls.TabItem)tabs.Items[0]).Content).Content;
+            var button = Program.Field<List<Controls.Button>>(window, "_mapTrackingButtons").Single(b => b.Parent == follow);
+            var status = (Controls.TextBlock)follow.Children[follow.Children.IndexOf(button) + 1];
+            var visual = Program.Field<Controls.TextBlock>(window, "_mapStatus");
+            check(status.Text == "地图跟随未启动" && status.TextWrapping == TextWrapping.Wrap,
+                "跟随页在启动按钮下显示可换行的初始地图状态");
+            visual.Text = "正在建立底图特征…";
+            check(status.Text == visual.Text, "未打开视觉页时同步显示建库进度");
+            tabs.SelectedIndex = 1;
+            visual.Text = "提瓦特地表\n攻略 (123, 456) · 玩家 (789, 101)";
+            tabs.SelectedIndex = 0;
+            check(status.Text == visual.Text, "切换页面后跟随页保留完整的多行定位结果");
+            Program.Invoke(window, "StopMapTracking");
+            check(status.Text == "地图跟随已停止。", "停止后同步清除上次定位结果");
+        }
+        finally
+        {
+            window?.Close();
+            app.Shutdown();
+            profile.Delete(recursive: true);
         }
     }
 }

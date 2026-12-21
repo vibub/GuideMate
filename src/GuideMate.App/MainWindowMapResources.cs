@@ -133,6 +133,8 @@ public sealed partial class MainWindow
                 _mapResourceStatus.Text = _availableMapUpdate is { } available
                     ? $"{action} {available.Version} · {available.PackageSize / 1048576d:0} MiB"
                     : $"地图资源 {(cache?.Version.ToString() ?? BuiltInMapAssets.Version)} 已是最新版本。";
+                if (_availableMapUpdate == null && cache != null)
+                    await BuiltInMapAssets.PruneOldCachesAsync(_dataPath, operation.Token);
             }
             else
             {
@@ -141,19 +143,22 @@ public sealed partial class MainWindow
                     if (!_closing && _mapResourceOperation == operation && !operation.IsCancellationRequested)
                         _mapResourceStatus.Text = message;
                 });
-                await BuiltInMapAssets.DownloadMultiMapUpdateAsync(_dataPath, update, MapAtlasSet.BuildAssets, progress, operation.Token);
+                var trackingDuringUpdate = _mapCacheInUse != null;
+                var installed = await BuiltInMapAssets.DownloadMultiMapUpdateAsync(_dataPath, update,
+                    MapAtlasSet.BuildAssets, progress, operation.Token);
                 _availableMapUpdate = null;
-                var installed = await BuiltInMapAssets.FindCachedAsync(_dataPath, CancellationToken.None);
+                _mapCacheCleanupPending = _mapCacheInUse != null;
                 SetMapChoices(installed);
-                if (installed is not { HasMultipleMaps: true } || installed.Version != update.Version)
-                    _mapResourceStatus.Text = "新版地图未通过缓存校验，沿用原地图。";
-                else if (!installed.HasLayerLayout)
+                if (!installed.HasLayerLayout)
                     _mapResourceStatus.Text = "当前多地图资源缺少分层位置，仍可按地形识别。";
                 else
                 {
                     var count = installed.Maps.Count(m => m.Placement != null);
                     _mapResourceStatus.Text = $"地图 {update.Version} 已安装，共 {installed.Maps.Count} 张底图，其中 {count} 张有分层位置。下次启动地图跟随时使用。";
                 }
+                if (_mapCacheCleanupPending) _mapResourceStatus.Text += " 停止跟随后清理占用的旧地图。";
+                else if (trackingDuringUpdate)
+                    await BuiltInMapAssets.PruneOldCachesAsync(_dataPath, CancellationToken.None);
             }
         }
         catch (OperationCanceledException) when (operation.IsCancellationRequested)

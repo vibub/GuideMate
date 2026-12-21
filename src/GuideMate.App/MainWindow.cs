@@ -180,6 +180,14 @@ public sealed partial class MainWindow : Window
         _overlayToggle = Ui.Toggle("字幕与方向浮窗（仅沉浸模式）", _settings.SubtitleOverlay, value => { _settings.SubtitleOverlay = value; UpdateOverlay(); SaveSettings(); });
         follow.Children.Add(_overlayToggle);
         follow.Children.Add(BuildMapTrackingButton());
+        var followMapStatus = Ui.Text("", 12, Ui.Muted);
+        followMapStatus.Margin = new(2, 6, 2, 0);
+        followMapStatus.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(TextBlock.Text))
+        {
+            Source = _mapStatus,
+            Mode = System.Windows.Data.BindingMode.OneWay
+        });
+        follow.Children.Add(followMapStatus);
         follow.Children.Add(Ui.Heading("窗口"));
         follow.Children.Add(Ui.Text("置顶模式", 11, Ui.Muted));
         _topmostMode.ItemsSource = new[] { "不置顶", "沉浸置顶", "始终置顶" };

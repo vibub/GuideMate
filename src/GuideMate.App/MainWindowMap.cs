@@ -16,6 +16,8 @@ public sealed partial class MainWindow
     private readonly List<Button> _mapTrackingButtons = new();
     private MapLocator? _mapLocator;
     private MapAtlasSet? _mapAtlasSet;
+    private IDisposable? _mapCacheInUse;
+    private bool _mapCacheCleanupPending;
     private string? _mapSingleName;
     private readonly MapLane _guideMap = new(), _gameMap = new();
     private MapMarkerWindow? _mapMarker;
@@ -251,7 +253,17 @@ public sealed partial class MainWindow
                 builtInMap = await BuiltInMapAssets.ResolveAsync(_dataPath, new Progress<string>(message =>
                 { if (!_closing && generation == _mapGeneration) _mapStatus.Text = message; }), token);
             token.ThrowIfCancellationRequested();
-            if (builtInMap != null) SetMapChoices(builtInMap);
+            if (builtInMap != null)
+            {
+                try { _mapCacheInUse = builtInMap.HoldForTracking(); }
+                catch (IOException)
+                {
+                    // 校验与打开清单之间可能刚完成更新，重新选择一次已发布的缓存。
+                    builtInMap = await BuiltInMapAssets.FindCachedAsync(_dataPath, token) ?? throw new IOException("地图缓存已移动，请重新启动地图跟随。");
+                    _mapCacheInUse = builtInMap.HoldForTracking();
+                }
+                SetMapChoices(builtInMap);
+            }
             var selected = builtInMap?.Maps.FirstOrDefault(map => map.Id == (profile.BuiltInMapId ?? BuiltInMapAssets.SurfaceMap.Id));
             if (builtInMap != null && selected == null)
             { _mapStatus.Text = "所选地图资源未安装，请安装多地图资源或在地图设置中选择其他地图。"; return; }
@@ -287,7 +299,12 @@ public sealed partial class MainWindow
         }
         catch (OperationCanceledException) { _mapStatus.Text = "地图资源加载已取消。"; }
         catch (Exception ex) { _mapLocator?.Dispose(); _mapLocator = null; _mapAtlasSet?.Dispose(); _mapAtlasSet = null; _mapStatus.Text = "地图启动失败：" + ex.Message; }
-        finally { _mapBusy = false; _mapLoadCancellation.Dispose(); _mapLoadCancellation = null; UpdateMapTrackingButtons(); }
+        finally
+        {
+            _mapBusy = false; _mapLoadCancellation.Dispose(); _mapLoadCancellation = null;
+            DisposeStoppedMap();
+            UpdateMapTrackingButtons();
+        }
     }
 
     private void StopMapTracking()

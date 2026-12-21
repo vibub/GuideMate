@@ -89,6 +89,12 @@ public sealed partial class MainWindow
         if (_mapRunning || _mapBusy || _guideMap.Busy || _gameMap.Busy) return;
         _mapLocator?.Dispose(); _mapLocator = null;
         _mapAtlasSet?.Dispose(); _mapAtlasSet = null;
+        _mapCacheInUse?.Dispose(); _mapCacheInUse = null;
+        if (_mapCacheCleanupPending)
+        {
+            _mapCacheCleanupPending = false;
+            _ = BuiltInMapAssets.PruneOldCachesAsync(_dataPath, default);
+        }
         _guideMap.Tracker.Reset(); _gameMap.Tracker.Reset();
         _guideMap.Evidence.Clear(); _gameMap.Evidence.Clear();
         _guideMap.WorkerOverlap = _gameMap.WorkerOverlap = null;

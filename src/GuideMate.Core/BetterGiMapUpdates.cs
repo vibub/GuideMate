@@ -22,6 +22,10 @@ public static partial class BuiltInMapAssets
         public IReadOnlyList<MapAsset> Maps { get; init; } = [SurfaceMap];
         public bool HasMultipleMaps => Maps.Count > 1;
         public bool HasLayerLayout => Maps.Any(map => map.Placement != null);
+
+        // 跟随期间还会按需读取其他楼层。保持清单可读，但不允许清理程序独占它。
+        public IDisposable HoldForTracking() => File.OpenRead(Path.Combine(Directory,
+            HasMultipleMaps ? MultiMapManifestFile : Version == BaselineVersion ? KeypointsFile : CacheHashes));
     }
     public sealed record MapUpdate(MapVersion Version, long PackageSize, string PackageHash);
 
@@ -98,7 +102,7 @@ public static partial class BuiltInMapAssets
         return new(version, size, hash);
     }
 
-    public static Task DownloadUpdateAsync(string dataPath, MapUpdate update, Action<string> validateFeatures,
+    public static Task<CachedMap> DownloadUpdateAsync(string dataPath, MapUpdate update, Action<string> validateFeatures,
         IProgress<string>? progress, CancellationToken cancellationToken)
         => DownloadVerifiedUpdateAsync(dataPath, update, async (archive, staging) =>
         {
@@ -117,7 +121,7 @@ public static partial class BuiltInMapAssets
             await File.WriteAllLinesAsync(Path.Combine(staging, CacheHashes), hashes, cancellationToken).ConfigureAwait(false);
         }, progress, cancellationToken);
 
-    private static async Task DownloadVerifiedUpdateAsync(string dataPath, MapUpdate update,
+    private static async Task<CachedMap> DownloadVerifiedUpdateAsync(string dataPath, MapUpdate update,
         Func<string, string, Task> prepareCache,
         IProgress<string>? progress, CancellationToken cancellationToken)
     {
@@ -141,9 +145,19 @@ public static partial class BuiltInMapAssets
 
             await prepareCache(archive, staging).ConfigureAwait(false);
             File.Delete(archive);
+            var previous = Directory.GetDirectories(root, CachePrefix + "*");
+            var destination = Path.Combine(root, $"{CachePrefix}{version}-{id}");
             cancellationToken.ThrowIfCancellationRequested();
-            // 仅在完整校验通过后发布目录，正在跟随的会话保留已加载的底图。
-            Directory.Move(staging, Path.Combine(root, $"{CachePrefix}{version}-{id}"));
+            Directory.Move(staging, destination);
+            // 发布后按正常离线加载路径复查。若读到的是回退缓存，绝不能据此删除旧版。
+            var installed = await FindCachedAsync(dataPath, CancellationToken.None).ConfigureAwait(false);
+            if (installed?.Directory != destination)
+            {
+                TryRemoveUnusedCache(destination, baseline: false);
+                throw new InvalidDataException("新版地图未通过缓存校验或已有更完整的地图。");
+            }
+            PruneOldCaches(dataPath, installed, previous);
+            return installed;
         }
         finally
         {
@@ -153,9 +167,11 @@ public static partial class BuiltInMapAssets
 
     private static MapVersion? ReadCacheVersion(string path)
     {
-        var parts = Path.GetFileName(path).Split('-');
-        return parts.Length == 3 && Guid.TryParseExact(parts[2], "N", out _)
-            && MapVersion.TryParse(parts[1], out var version) ? version : null;
+        var name = Path.GetFileName(path);
+        if (!name.StartsWith(CachePrefix, StringComparison.Ordinal)) return null;
+        var parts = name[CachePrefix.Length..].Split('-');
+        return parts.Length == 2 && Guid.TryParseExact(parts[1], "N", out _)
+            && MapVersion.TryParse(parts[0], out var version) && parts[0] == version.ToString() ? version : null;
     }
 
     private static async Task<bool> VerifyCachedUpdateAsync(string directory, CancellationToken cancellationToken)

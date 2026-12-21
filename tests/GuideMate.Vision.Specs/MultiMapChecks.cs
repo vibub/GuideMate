@@ -493,7 +493,7 @@ internal static class MultiMapChecks
 
     private static void CheckLayerCacheSelection(string root, MapAsset map, Action<bool, string> check)
     {
-        // 复用测试地形建立带真实摘要的小清单。只测版本优先级、同版本回退和特征完整性。
+        // 复用测试地形建立带真实摘要的小清单，覆盖版本选择、回退和更新后的清理。
         string Install(string version, bool placement, DateTime modified)
         {
             var directory = Directory.CreateDirectory(Path.Combine(root, "MapResources",
@@ -530,6 +530,41 @@ internal static class MultiMapChecks
             "分层明暗特征损坏时回退同版本旧多地图");
         var newer = Install("1.0.29", false, now.AddDays(-3));
         check(Find()?.Directory == newer, "资源版本优先于目录时间");
+
+        var resources = Path.Combine(root, "MapResources");
+        var baseline = Directory.CreateDirectory(BuiltInMapAssets.CacheDirectory(root)).FullName;
+        foreach (var name in new[] { BuiltInMapAssets.KeypointsFile, BuiltInMapAssets.DescriptorsFile })
+            File.WriteAllText(Path.Combine(baseline, name), "old");
+        var custom = Install("1.0.27", false, now);
+        var customFile = Path.Combine(custom, "我的底图.png");
+        File.WriteAllText(customFile, "keep");
+        var staging = Directory.CreateDirectory(Path.Combine(resources, ".download-" + Guid.NewGuid().ToString("N")));
+        var unrelated = Directory.CreateDirectory(Path.Combine(resources, "BetterGI-1.0.26-backup"));
+        var future = Install("1.0.30", true, now);
+        File.WriteAllText(Path.Combine(future, map.TerrainContrastPath!), "invalid");
+        void Prune() => BuiltInMapAssets.PruneOldCachesAsync(root, default).GetAwaiter().GetResult();
+        using (var tracking = Find()!.HoldForTracking())
+        {
+            var latest = Install("1.0.29", true, now.AddDays(-5));
+            check(Find()?.Directory == latest && Directory.Exists(old) && Directory.Exists(baseline),
+                "只读选择不清理缓存，同版本优先带楼层信息的完整地图");
+            using var canceled = new CancellationTokenSource();
+            canceled.Cancel();
+            try { BuiltInMapAssets.PruneOldCachesAsync(root, canceled.Token).GetAwaiter().GetResult(); }
+            catch (OperationCanceledException) { }
+            check(Directory.Exists(baseline) && Directory.Exists(old), "取消时保留所有旧版本");
+            Prune();
+            check(!Directory.Exists(baseline) && !Directory.Exists(rich) && !Directory.Exists(old),
+                "清理历史基础包、旧版和同版本重复目录");
+            check(Directory.Exists(newer) && File.Exists(Path.Combine(newer, map.KeypointsPath)) && Find()?.Directory == latest,
+                "正在跟随的旧版楼层文件保留，新会话选择已验证的新版");
+        }
+        Prune();
+        check(!Directory.Exists(newer) && Find() is { HasLayerLayout: true, Version.Build: 29 },
+            "占用释放后清理同版旧索引，最新版可离线读取");
+        check(File.ReadAllText(customFile) == "keep" && File.Exists(Path.Combine(custom, "maps-v1.json"))
+            && Directory.Exists(staging.FullName) && Directory.Exists(unrelated.FullName) && Directory.Exists(future),
+            "跳过混入自定义文件的目录、下载暂存、非标准目录和更高版本");
     }
 
     private static void CheckRelativePosition(Mat upper, Mat lower, Rect region, Action<bool, string> check)

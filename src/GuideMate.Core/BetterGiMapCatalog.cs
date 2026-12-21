@@ -26,7 +26,7 @@ public static partial class BuiltInMapAssets
         double? Left, double? Top, double? Scale);
     private sealed record MultiMapManifest(MapAsset[] Maps, Dictionary<string, string> Hashes);
 
-    public static Task DownloadMultiMapUpdateAsync(string dataPath, MapUpdate update,
+    public static Task<CachedMap> DownloadMultiMapUpdateAsync(string dataPath, MapUpdate update,
         Func<string, IReadOnlyList<MapAssetSource>, CancellationToken, IReadOnlyList<MapAsset>> buildAssets,
         IProgress<string>? progress, CancellationToken cancellationToken)
         => DownloadVerifiedUpdateAsync(dataPath, update, async (archive, staging) =>

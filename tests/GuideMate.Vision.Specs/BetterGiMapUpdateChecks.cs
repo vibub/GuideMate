@@ -36,8 +36,9 @@ internal static class BetterGiMapUpdateChecks
                 hashes.Add(Convert.ToHexString(await SHA256.HashDataAsync(input)));
             }
             await File.WriteAllLinesAsync(Path.Combine(legacy, "features.sha256"), hashes);
-            Check(await BuiltInMapAssets.FindCachedAsync(root, default) is { HasMultipleMaps: false } oldCache
-                && oldCache.Directory == legacy, "同版本旧格式缓存只有提瓦特地表");
+            var oldCache = await BuiltInMapAssets.FindCachedAsync(root, default)
+                ?? throw new Exception("未找到旧版地表缓存");
+            Check(!oldCache.HasMultipleMaps && oldCache.Directory == legacy, "同版本旧格式缓存只有提瓦特地表");
 
             var existing = Directory.EnumerateFileSystemEntries(resources).ToHashSet();
             try
@@ -52,7 +53,8 @@ internal static class BetterGiMapUpdateChecks
             }
 
             string[] sourceImages = [];
-            await BuiltInMapAssets.DownloadMultiMapUpdateAsync(root, update, (directory, sources, token) =>
+            using var tracking = oldCache.HoldForTracking();
+            var installed = await BuiltInMapAssets.DownloadMultiMapUpdateAsync(root, update, (directory, sources, token) =>
             {
                 Check(existing.SetEquals(Directory.EnumerateDirectories(resources, "BetterGI-*")), "验证完成前只有旧版目录可见");
                 Check(sources.Select(source => source.Id).Distinct().Count() == sources.Count, "上游分层按 LayerId 去重");
@@ -65,6 +67,8 @@ internal static class BetterGiMapUpdateChecks
             }, null, default);
             var cached = await BuiltInMapAssets.FindCachedAsync(root, default)
                 ?? throw new Exception("下载后未找到经过验证的离线缓存");
+            Check(installed.Directory == cached.Directory && !Directory.Exists(baseline) && Directory.Exists(legacy),
+                "安装成功清除基础地图，仍在跟随的同版本地表缓存继续可读");
             Check(cached.Version == update.Version && cached.HasMultipleMaps && cached.Directory != legacy,
                 $"成功补装 NuGet 地图 {cached.Version}（{cached.Maps.Count} 张），优先离线读取");
             Check(cached.HasLayerLayout && cached.Maps.Any(map => map.Placement != null && map.TerrainContrastPath != null),
@@ -80,7 +84,7 @@ internal static class BetterGiMapUpdateChecks
                 && !File.Exists(Path.Combine(cached.Directory, "map.nupkg")), "离线缓存仅保留定位特征和校验信息");
 
             var newer = new Version(update.Version.Major, update.Version.Minor, update.Version.Build + 1);
-            Directory.CreateDirectory(Path.Combine(resources, $"BetterGI-{newer}-{Guid.NewGuid():N}"));
+            var incomplete = Directory.CreateDirectory(Path.Combine(resources, $"BetterGI-{newer}-{Guid.NewGuid():N}"));
             Check((await BuiltInMapAssets.ResolveAsync(root, null, default)).Directory == cached.Directory,
                 "更高版本缓存不完整时仍使用完整的地图");
             var manifest = Path.Combine(cached.Directory, "maps-v1.json");
@@ -97,23 +101,20 @@ internal static class BetterGiMapUpdateChecks
             finally { await File.WriteAllTextAsync(manifest, contents); }
             var moon = cached.Maps.Single(map => map.Id == "MoonCanon");
             var moonFile = Path.Combine(cached.Directory, moon.DescriptorsPath);
-            var legacyFile = Path.Combine(legacy, BuiltInMapAssets.DescriptorsFile);
             File.Move(moonFile, moonFile + ".test-backup");
             try
             {
                 await File.WriteAllTextAsync(moonFile, "corrupt");
                 Check((await BuiltInMapAssets.ResolveAsync(root, null, default)).Directory == legacy,
                     "霜月特征损坏后回退到同版本地表缓存");
-                File.Move(legacyFile, legacyFile + ".test-backup");
-                try
-                {
-                    await File.WriteAllTextAsync(legacyFile, "corrupt");
-                    Check((await BuiltInMapAssets.ResolveAsync(root, null, default)).Directory == baseline,
-                        "新版特征损坏后回退到旧版缓存");
-                }
-                finally { File.Move(legacyFile + ".test-backup", legacyFile, overwrite: true); }
             }
             finally { File.Move(moonFile + ".test-backup", moonFile, overwrite: true); }
+            tracking.Dispose();
+            await BuiltInMapAssets.PruneOldCachesAsync(root, default);
+            Check(!Directory.Exists(legacy) && (await BuiltInMapAssets.FindCachedAsync(root, default))?.Directory == cached.Directory,
+                "结束跟随后可移除同版本旧缓存并离线加载新地图");
+            incomplete.Delete();
+            Check(Directory.EnumerateDirectories(resources).Single() == cached.Directory, "最终只保留一份可用地图");
             completed = true;
             if (retainedDirectory != null) Console.WriteLine($"Retained verified test cache: {root}");
         }
